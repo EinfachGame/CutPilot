@@ -72,6 +72,10 @@ def critique(plan, words):
         lines = str(t.get("text", "#")).split("\n")
         wide = max(len(x) for x in lines) * size * 0.56
         x = t.get("x", 0.5) * w
+        word = max((len(p) for p in " ".join(lines).split()), default=0) * size * 0.56
+        if wide > w * 0.9 and word < w * 0.9 and "track" not in t:
+            wide = w * 0.9  # bricht von selbst um
+            lines = lines + [""]
         if wide > w * 0.96 or x - wide / 2 < -w * 0.01 or x + wide / 2 > w * 1.01:
             note("Text zu breit", where, "Ragt vermutlich aus dem Bild. Kleiner machen oder umbrechen.")
         need = 0.4 + 0.28 * sum(len(x.split()) for x in lines)

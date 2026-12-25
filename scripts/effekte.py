@@ -380,6 +380,8 @@ def text_events(t, w, h, where):
         if t.get("font"):
             tags += f"\\fn{t['font']}"
     boxed = "shape" not in t and bool(t.get("box"))
+    if boxed and max(len(x) for x in str(t.get("text", "#")).split("\n")) * size * 0.6 < w * 0.9:
+        tags += "\\q2"  # sonst bricht die Zeile um, waehrend sie gross hereinkommt
 
     def grow(percent):
         # libass verzieht Kaesten beim Skalieren, ueber die Schriftgroesse nicht

@@ -81,7 +81,7 @@ def expand(raw):
             seg.pop("moments")
             continue
         if "camera" in seg:
-            raise Fehler(f"Abschnitt {n}: entweder camera oder moments benutzen.")
+            raise Fehler(f"Abschnitt {n}: entweder camera oder moments benutzen. Fuer einen festen groesseren Ausschnitt zoom, x und y nehmen, das geht mit moments zusammen.")
         for i, m in enumerate(seg.pop("moments"), 1):
             moment(seg, m, n, i, look, texts, sounds)
         keys = seg.pop("_keys", [])

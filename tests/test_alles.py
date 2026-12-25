@@ -19,7 +19,7 @@ import bauen  # noqa: E402
 import effekte as fx  # noqa: E402
 import klang  # noqa: E402
 import looks  # noqa: E402
-from basis import HOME, tool  # noqa: E402
+from basis import HOME, probe, tool  # noqa: E402
 
 bad = []
 
@@ -136,6 +136,7 @@ def main(box):
     check("Kasten waechst mittig mit", lambda: centered(box, render))
     check("Sehr lange Kamerafahrt (Windows-Grenze)", lambda: long_camera(render, clip))
     check("Ueberwachung ueberspringt eigene Videos", lambda: watched(box, video))
+    check("Stempel bricht nicht um", lambda: one_line(box, render))
     check("Schwarze Stellen", lambda: black_spots(box))
     check("Messraster", lambda: Path(cli("standbild", video, "--at", 2, "--raster", "--bereich", ".5,.5,.3,.3")["image"]).is_file())
     check("Lautheit trotz grosser Unterschiede", lambda: loud_enough(box, render))
@@ -188,6 +189,19 @@ def watched(box, video):
                     "--pause", "0.2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=200)
     got = json.loads((folder / "schnitt" / "gesehen.json").read_text(encoding="utf-8"))
     return got["Bester Clip.mp4"] == "eigenes Ergebnis" and got["Aufnahme.mp4"].startswith("vorbereitet") or str(got)
+
+
+def one_line(box, render):
+    """Waehrend der Stempel gross hereinkommt, darf der Text nicht auf zwei Zeilen springen."""
+    good = render("zeile", [{"background": "#000000", "duration": 2}], music={"file": "musik.wav"}, format="short", texts=[
+        {"text": "VERSUCH 5", "at": .5, "duration": 1.4, "size": .055, "box": "#FF0000", "animation": "stamp"}])
+    if good is not True:
+        return good
+    info = probe(box / "zeile.mp4")
+    w, h = info["width"], info["height"]
+    raw = pixels(box / "zeile.mp4", .54)
+    centre = sum(raw[(y * w + w // 2) * 3] > 60 for y in range(h))
+    return centre < h * .2 or f"{centre} von {h} Zeilen belegt"
 
 
 def black_spots(box):

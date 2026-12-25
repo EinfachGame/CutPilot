@@ -41,7 +41,7 @@ Vor dem Plan die Geschichte in einem Satz aufschreiben: Wer will was, was kommt 
 | Es gibt eine Facecam | `split` mit `cam` |
 | Das ganze Bild zählt (Menü, Karte, Text) | `blur` |
 
-Prüfen, dass Fadenkreuz, Lebensanzeige oder Chat nicht halb abgeschnitten sind. Erzählt eine Anzeige am Rand mit (Platz, Leben, Minikarte, Killfeed), mit `hud` ins Bild holen und Texte darunter setzen.
+Prüfen, dass Fadenkreuz, Lebensanzeige oder Chat nicht halb abgeschnitten sind. Erzählt eine Anzeige am Rand mit (Platz, Leben, Minikarte, Killfeed), mit `hud` ins Bild holen und Texte darunter setzen. Ist die Figur klein (Jump-and-Run, Draufsicht), mit `zoom`, `x` und `y` im Abschnitt näher heran; das geht zusammen mit `moments`. Texte dorthin setzen, wo sich die Figur in keinem Abschnitt bewegt, und in der Vorschau prüfen. Wiederholt sich etwas (Tode, Versuche), mit Zählern wie "VERSUCH 3" daraus einen Running Gag machen.
 
 ## Text im Bild
 
