@@ -96,6 +96,8 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 - `remove_color: "#00FF00"` entfernt den Greenscreen, dazu `similarity` (0.15) und `smooth_edge` (0.05). Die Farbe am Standbild ablesen.
 - `path`: Bewegung `[{"t":0,"x":0.2,"y":0.3},{"t":1,"x":0.6}]`. `enter`, `leave`: `none`, `fade`, `slide_left/right/up/down`.
 - `opacity`, `rotate`. `blend`: `screen`, `add`, `multiply`, nur mit `fill`, etwa für Lichteffekte auf Schwarz.
+- **Ohne Greenscreen:** `freistellen VIDEO --von 5 --bis 12` macht aus echten Menschen eine `.mov` mit durchsichtigem Hintergrund, mit `--bereich` nur aus der Facecam. Als Ebene einsetzen. Dauert auf dem Prozessor etwa fünfmal so lang wie der Ausschnitt.
+- `above_text: true` legt die Ebene vor die Schrift. **Text hinter einer Person:** Abschnitt normal, Text darüber, freigestellte Person mit `fill` und `above_text` zur gleichen Zeit.
 - `volume_db` nimmt den Ton des Videos mit, ohne die Angabe bleibt es stumm.
 
 ## Texte und Formen (`texts`)

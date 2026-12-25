@@ -8,7 +8,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from basis import HOME, Fehler, clock, load, probe, run, save, seconds, tool, workdir
+from basis import HOME, Fehler, clock, fetch, load, probe, run, save, seconds, tool, workdir
 from effekte import rect
 
 HERE = Path(__file__).resolve().parent
@@ -118,6 +118,33 @@ def track(video, python, start, end, area, name, rate, need):
     result = {"track": str(target), "from": points[0][0], "to": points[-1][0],
               "weakest": min(p[5] for p in points), "lost": got["lost"] or "nein"}
     return result, points
+
+
+RVM = ("https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx",
+       "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828")
+
+
+def cut_person(video, python, start, end, area, target, height):
+    info, job = basics(video)
+    a = seconds(start)
+    b = min(seconds(end) if end else info["duration"], info["duration"])
+    if not 0.1 <= b - a <= 180:
+        raise Fehler("Freistellen geht fuer hoechstens 3 Minuten am Stueck, bitte --von und --bis angeben.")
+    model = HOME / "modelle" / "freistellen.onnx"
+    fetch(RVM[0], model, RVM[1])
+    spot = parse_area(area)
+    target = Path(target).resolve() if target else workdir(video) / f"frei-{a:.0f}-{b:.0f}.mov"
+    if target.suffix.lower() != ".mov" or target == Path(info["file"]):
+        raise Fehler("Das Ziel endet auf .mov, nur so bleibt die Durchsichtigkeit erhalten.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    got = ask_core(python, "freistellen", {**job, "start": a, "end": b, "area": spot, "target": str(target),
+                                           "model": str(model), "rate": min(60, round(info["fps"], 3)),
+                                           "scale": min(1.0, height / (info["height"] * spot[3]))})
+    result = {"file": str(target), "seconds": round(b - a, 2), "size": got["size"], "person_share": f"{got['covered']:.0%}",
+              "size_mb": round(target.stat().st_size / 1e6, 1)}
+    if got["covered"] < 0.02:
+        result["hint"] = "Es wurde kaum eine Person gefunden. Das geht nur mit echten Menschen, nicht mit Spielfiguren."
+    return result
 
 
 # ------------------------------------------------------------ Beliebte Stellen

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schnitt ansehen</title>
+<style>
+:root { --bg:#14161a; --panel:#1d2026; --line:#333842; --text:#eceef2; --soft:#a3aab8; --mark:#ffc933; --a:#3d5a80; --b:#52708f; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,"Segoe UI",sans-serif; }
+main { max-width:1280px; margin:0 auto; padding:16px; display:grid; gap:16px; grid-template-columns:minmax(0,1fr) 340px; }
+h1 { font-size:18px; margin:0; font-weight:600; overflow-wrap:anywhere; }
+h2 { font-size:15px; margin:0 0 8px; font-weight:600; }
+video { width:100%; max-height:62vh; background:#000; border-radius:6px; display:block; }
+.line { position:relative; height:46px; background:var(--panel); border-radius:6px; overflow:hidden; cursor:pointer; touch-action:none; }
+.seg { position:absolute; top:0; bottom:0; border-right:1px solid var(--bg); background:var(--a); font-size:12px; padding:3px 5px; overflow:hidden; white-space:nowrap; }
+.seg:nth-child(even) { background:var(--b); }
+.row { position:relative; height:14px; margin-top:4px; background:var(--panel); border-radius:4px; overflow:hidden; }
+.bit { position:absolute; top:2px; bottom:2px; min-width:3px; border-radius:2px; }
+.legend { color:var(--soft); font-size:13px; margin:6px 0 0; }
+.legend b { display:inline-block; width:10px; height:10px; border-radius:2px; margin:0 4px 0 10px; }
+#head { position:absolute; top:0; bottom:0; width:2px; background:#fff; pointer-events:none; }
+.pin { position:absolute; bottom:0; width:0; height:0; margin-left:-6px; border:6px solid transparent; border-bottom:10px solid var(--mark); pointer-events:none; }
+aside { background:var(--panel); border-radius:6px; padding:14px; display:flex; flex-direction:column; gap:12px; align-self:start; }
+textarea { width:100%; min-height:64px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px; font:inherit; resize:vertical; }
+button { font:inherit; color:var(--text); background:#2b3039; border:1px solid var(--line); border-radius:6px; padding:7px 11px; cursor:pointer; }
+button:hover { background:#363c47; }
+button.main { background:var(--mark); border-color:var(--mark); color:#1b1400; font-weight:600; }
+:focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips button { font-size:14px; padding:5px 9px; }
+ol { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+li { display:flex; gap:8px; align-items:flex-start; border-top:1px solid var(--line); padding-top:6px; }
+li span { flex:1; overflow-wrap:anywhere; }
+li button { padding:2px 7px; font-size:14px; font-variant-numeric:tabular-nums; }
+.soft { color:var(--soft); font-size:14px; margin:0; }
+#now { font-variant-numeric:tabular-nums; }
+@media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<main>
+<section>
+  <h1 id="title"></h1>
+  <p class="soft" id="facts"></p>
+  <video id="v" controls preload="metadata"></video>
+  <div style="margin-top:12px">
+    <div class="line" id="line"><div id="segs"></div><div id="pins"></div><div id="head"></div></div>
+    <div id="rows"></div>
+    <p class="legend" id="legend"></p>
+  </div>
+  <p class="soft" id="part" style="margin-top:10px"></p>
+</section>
+<aside>
+  <h2>Anmerkung bei <span id="now">0:00.0</span></h2>
+  <div class="chips" id="chips"></div>
+  <textarea id="note" aria-label="Anmerkung" placeholder="Was soll hier anders sein?"></textarea>
+  <button class="main" id="add">Anmerkung speichern</button>
+  <ol id="list"></ol>
+  <button id="copy" hidden>Alle Anmerkungen kopieren</button>
+  <p class="soft" id="say">Kopieren und in Claude Code einfügen, dann wird genau das geändert.</p>
+  <textarea id="out" readonly hidden aria-label="Alle Anmerkungen"></textarea>
+</aside>
+</main>
+<script type="application/json" id="data">__DATEN__</script>
+<script>
+"use strict";
+const d = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id), v = $("v");
+const time = t => Math.floor(t / 60) + ":" + (t % 60 < 9.95 ? "0" : "") + (t % 60).toFixed(1);
+const key = "schnitt-notizen:" + d.video;
+let notes = [];
+try { notes = JSON.parse(localStorage.getItem(key)) || []; } catch (e) { notes = []; }
+document.title = d.title + ": Schnitt ansehen";
+$("title").textContent = d.title;
+$("facts").textContent = time(d.length) + " Minuten, " + d.segments.length + " Abschnitte";
+v.src = d.video;
+const place = (el, a, b) => { el.style.left = a / d.length * 100 + "%"; el.style.width = Math.max(0, b - a) / d.length * 100 + "%"; };
+d.segments.forEach((s, i) => {
+  const el = document.createElement("div");
+  el.className = "seg"; place(el, s.at, s.end); el.textContent = i + 1; el.title = "Abschnitt " + (i + 1) + ": " + s.info;
+  $("segs").append(el);
+});
+const colors = { Text: "#7fd1ae", Ebene: "#c79bf2", Sound: "#ff9d76", Effekt: "#ffd75e", Zoom: "#79b8ff" };
+Object.keys(colors).forEach(kind => {
+  const items = d.items.filter(x => x.kind === kind);
+  if (!items.length) return;
+  const row = document.createElement("div"); row.className = "row";
+  items.forEach(x => { const el = document.createElement("div"); el.className = "bit"; place(el, x.at, x.end);
+    el.style.background = colors[kind]; el.title = kind + ": " + x.info; row.append(el); });
+  $("rows").append(row);
+  const b = document.createElement("b"); b.style.background = colors[kind];
+  $("legend").append(b, kind);
+});
+const at = t => d.segments.findIndex(s => t >= s.at && t < s.end);
+function tick() {
+  const t = v.currentTime || 0, i = at(t);
+  $("head").style.left = Math.min(100, t / d.length * 100) + "%"; $("now").textContent = time(t);
+  $("part").textContent = i < 0 ? "" : "Abschnitt " + (i + 1) + ": " + d.segments[i].info;
+}
+v.addEventListener("timeupdate", tick); v.addEventListener("seeked", tick);
+v.addEventListener("error", () => { $("facts").textContent = "Das Video wurde nicht gefunden. Diese Datei muss im selben Ordner wie " + decodeURIComponent(d.video) + " liegen."; });
+const jump = e => { const r = $("line").getBoundingClientRect(); v.currentTime = Math.max(0, Math.min(d.length - .05, (e.clientX - r.left) / r.width * d.length)); tick(); };
+$("line").addEventListener("pointerdown", e => { $("line").setPointerCapture(e.pointerId); jump(e); $("line").onpointermove = jump; });
+["pointerup", "pointercancel"].forEach(n => $("line").addEventListener(n, () => { $("line").onpointermove = null; }));
+["Zu langsam", "Das raus", "Hier Zoom", "Kein Zoom", "Ton lauter", "Musik leiser", "Text falsch", "Genau so!"].forEach(w => {
+  const b = document.createElement("button"); b.textContent = w; b.onclick = () => save(w); $("chips").append(b);
+});
+function save(text) {
+  if (!text.trim()) { $("note").focus(); return; }
+  notes.push({ t: v.currentTime || 0, text: text.trim() }); notes.sort((a, b) => a.t - b.t); $("note").value = ""; draw();
+}
+$("add").onclick = () => save($("note").value);
+$("note").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(e.target.value); } });
+const all = () => "Anmerkungen zum Schnitt, Plan: " + d.plan + "\n" + notes.map(n => {
+  const i = at(n.t), s = d.segments[i];
+  return "- " + time(n.t) + (s ? " (Abschnitt " + (i + 1) + ")" : "") + ": " + n.text;
+}).join("\n");
+function draw() {
+  try { localStorage.setItem(key, JSON.stringify(notes)); } catch (e) { /* ohne Speicher gehen die Notizen beim Schliessen verloren */ }
+  $("list").replaceChildren(...notes.map((n, i) => {
+    const li = document.createElement("li"), go = document.createElement("button"), s = document.createElement("span"), x = document.createElement("button");
+    go.textContent = time(n.t); go.onclick = () => { v.currentTime = n.t; }; s.textContent = n.text;
+    x.textContent = "×"; x.setAttribute("aria-label", "Anmerkung löschen"); x.onclick = () => { notes.splice(i, 1); draw(); };
+    li.append(go, s, x); return li;
+  }));
+  $("pins").replaceChildren(...notes.map(n => { const p = document.createElement("div"); p.className = "pin"; p.style.left = n.t / d.length * 100 + "%"; return p; }));
+  $("copy").hidden = !notes.length; $("out").hidden = true;
+}
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText(all()); $("say").textContent = "Kopiert. Jetzt in Claude Code einfügen."; }
+  catch (e) { $("out").hidden = false; $("out").value = all(); $("out").select(); $("say").textContent = "Bitte den markierten Text von Hand kopieren."; }
+};
+document.addEventListener("keydown", e => {
+  if (/TEXTAREA|BUTTON|VIDEO/.test(e.target.tagName)) return;
+  if (e.key === " ") { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+  if (e.key === "ArrowLeft") v.currentTime -= 1;
+  if (e.key === "ArrowRight") v.currentTime += 1;
+});
+draw(); tick();
+</script>
+</body>
+</html>

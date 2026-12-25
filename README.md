@@ -8,6 +8,8 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
 - Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
 - Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
+- Personen ohne Greenscreen freistellen, auch mit Text dahinter
+- Seite zum Ansehen und Anmerken des Schnitts
 - Montagen im Takt der Musik und Thumbnails
 - Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
 - Vier fertige Looks (`ruhig`, `gaming`, `kino`, `retro`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
@@ -21,7 +23,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
 - Schnitte als XML für Premiere und DaVinci Resolve
 
-Nicht möglich: Personen ohne Greenscreen freistellen, 3D-Animation, Retusche.
+Nicht möglich: Spielfiguren freistellen, 3D-Animation, Retusche.
 
 ## Installieren
 

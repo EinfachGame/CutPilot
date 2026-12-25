@@ -1,9 +1,12 @@
 """Gemeinsame Helfer: FFmpeg starten, Zeiten, JSON, Videodaten."""
+import hashlib
 import json
 import math
 import os
 import shutil
 import subprocess
+import urllib.error
+import urllib.request
 from fractions import Fraction
 from pathlib import Path
 
@@ -89,6 +92,21 @@ def save(path, data):
 
 def show(data):
     print(json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def fetch(link, target, digest):
+    """Laedt ein Modell einmal herunter und prueft, dass es genau die erwartete Datei ist."""
+    if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
+        return
+    try:
+        with urllib.request.urlopen(link, timeout=300) as answer:
+            data = answer.read()
+    except urllib.error.URLError as e:
+        raise Fehler(f"{target.name} liess sich nicht laden: {e}") from None
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise Fehler(f"{target.name} stimmt nicht mit der erwarteten Datei ueberein.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(data)
 
 
 def workdir(source):

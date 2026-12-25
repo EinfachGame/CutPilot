@@ -437,7 +437,7 @@ def text_styles(h, font):
 
 OVERLAY_KEYS = {"file", "at", "segment", "offset", "end", "duration", "start", "x", "y", "width", "fill",
                 "crop", "shape", "border", "border_color", "opacity", "rotate", "remove_color", "similarity",
-                "smooth_edge", "blend", "path", "enter", "leave", "volume_db", "loop"}
+                "smooth_edge", "blend", "path", "enter", "leave", "volume_db", "loop", "above_text"}
 MOVES = ("none", "fade", "slide_left", "slide_right", "slide_up", "slide_down")
 
 

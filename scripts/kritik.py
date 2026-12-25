@@ -76,13 +76,21 @@ def critique(plan, words):
             note("Text auf Untertitel", where, "Liegt auf Hoehe der Untertitel. y aendern.")
         if short and t.get("y", 0.5) > 0.82:
             note("verdeckt", where, "Im unteren Fuenftel liegen die Knoepfe der Apps.")
+    lines = [t for t in plan["texts"] if "shape" not in t and not t.get("keys")]
+    for i, a in enumerate(lines):
+        for b in lines[i + 1:]:
+            both = min(a["end"], b["end"]) - max(a["at"], b["at"])
+            tall = (a.get("size", 0.07) + b.get("size", 0.07)) / 2
+            if both > 0.05 and abs(a.get("y", .5) - b.get("y", .5)) < tall and abs(a.get("x", .5) - b.get("x", .5)) < 0.25:
+                note("Texte uebereinander", f"bei {clock(max(a['at'], b['at']))}",
+                     f"\"{str(a.get('text', '#'))[:20]}\" und \"{str(b.get('text', '#'))[:20]}\" stehen gleichzeitig an derselben Stelle.")
     if short and words and words[0]["s"] > 1.5:
         note("langsamer Anfang", "Beginn", f"Das erste Wort kommt erst nach {words[0]['s']:.1f} s.")
     if captions:
-        fast = [x for x in zip(words, words[7:]) if x[1]["e"] - x[0]["s"] > 0
-                and sum(len(q["w"]) + 1 for q in words[words.index(x[0]):words.index(x[0]) + 8]) / (x[1]["e"] - x[0]["s"]) > 27]
+        fast = [words[i]["s"] for i in range(len(words) - 7) if words[i + 7]["e"] > words[i]["s"]
+                and sum(len(q["w"]) + 1 for q in words[i:i + 8]) / (words[i + 7]["e"] - words[i]["s"]) > 27]
         if fast:
-            note("Untertitel sehr schnell", f"ab {clock(fast[0][0]['s'])}", "Tempo dort senken oder Woerter kuerzen.")
+            note("Untertitel sehr schnell", f"ab {clock(fast[0])}", "Tempo dort senken oder Woerter kuerzen.")
     flashes = sorted(e["from"] + s["at"] for s in segs for e in s["effects"] if e["type"] in ("flash", "glitch"))
     if any(b - a < 1 for a, b in zip(flashes, flashes[2:])):
         note("Blitze zu dicht", "Effekte", "Mehr als zwei pro Sekunde koennen bei Epilepsie gefaehrlich sein. Bitte aendern.")

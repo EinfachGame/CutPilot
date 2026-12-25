@@ -23,7 +23,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | Befehl | Zweck |
 |---|---|
 | `analyse VIDEO` | Länge, Format, Pausen, laute Momente |
-| `text VIDEO --lang de` | Gesprochenes mit Zeiten, Ergebnis in `text.txt` |
+| `text VIDEO --lang de --namen "Netherite, Zabex"` | Gesprochenes mit Zeiten, Ergebnis in `text.txt`. Bei vielen Fehlern `--neu --modell large-v3-turbo` (genauer, langsamer) |
 | `bilder VIDEO --von 1:00 --bis 2:00 --anzahl 12` | Übersichtsbild, danach mit Read ansehen; `--at` für genaue Zeiten |
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
@@ -48,6 +48,8 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `pruefen PLAN` | Endkontrolle mit Übersichtsbild |
 | `standbild VIDEO --at 1:23` | Einzelbild, z. B. fürs Thumbnail |
 | `ton VIDEO`, `laden LINK ZIEL` | Ton speichern, Datei von ElevenLabs holen |
+| `freistellen VIDEO --von 5 --bis 12` | schneidet echte Personen ohne Greenscreen aus, Ergebnis ist eine Ebene |
+| `ansicht PLAN` | Seite, auf der die Person den Schnitt ansieht und Stellen anmerkt |
 | `xml PLAN` | Schnitte an Premiere oder DaVinci Resolve übergeben |
 
 ## Nachschlagen
@@ -64,11 +66,13 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 5. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
 6. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
 7. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Wird gesprochen, auch `hoertest PLAN`: Unter 95 % die genannten Stellen lauter oder die Musik leiser machen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
-8. **Übergeben.** Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
+8. **Übergeben.** `ansicht PLAN` ausführen und die Seite nennen: Dort kann die Person Stellen anklicken, Anmerkungen schreiben und hier einfügen. Dazu Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
 
 Lange Videos brauchen lange. `schneiden` über einer Minute Ergebnis im Hintergrund starten und warten, nicht doppelt starten. Unveränderte Abschnitte werden beim nächsten Mal aus `zwischenspeicher` geholt, Korrekturen gehen deshalb schnell.
 
 ## Änderungswünsche
+
+Eingefügte `Anmerkungen zum Schnitt` nennen Plan, Zeit und Abschnitt. Alle abarbeiten, "Genau so!" unverändert lassen und am Ende je Anmerkung sagen, was geändert wurde. Dauerhafte Vorlieben mit dem Skill `stil` merken.
 
 Nur das ändern, was gesagt wurde, im selben Plan. Vor größeren Umbauten den Plan kopieren (`plan-v2.json`) und `output` umbenennen, damit die alte Fassung bleibt. `--ersetzen` nur für eigene Ergebnisse. Originale nie überschreiben, verschieben oder löschen.
 
@@ -86,4 +90,4 @@ Nur das ändern, was gesagt wurde, im selben Plan. Vor größeren Umbauten den P
 
 ## Grenzen offen sagen
 
-Nicht möglich sind: Personen ohne Greenscreen freistellen, 3D-Animation, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.
+Nicht möglich sind: Spielfiguren freistellen (nur echte Menschen gehen), 3D-Animation, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.

@@ -120,6 +120,10 @@ def main(box):
         caption_style={"stack": True, "animation": "build", "emphasis": ["Burg"], "emphasis_numbers": True}))
     check("Fassungen", lambda: len(cli("fassungen", box / "short.json", "long", "square", "portrait")) == 3)
     check("Kritik", lambda: "notes" in cli("kritik", box / "short.json"))
+    check("Ansicht", lambda: Path(cli("ansicht", box / "tempo.json")["page"]).is_file())
+    check("60 Sounds und Ebene vor Text", lambda: render("viele", [clip(0, 10)], sounds=[
+        {"file": "sfx:pop", "at": i * .15, "duck": i % 20 == 0} for i in range(60)],
+        texts=[{"text": "dahinter", "at": 1}], overlays=[{"file": "foto.png", "at": 1, "duration": 2, "above_text": True}]))
     check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
     check("Takt", lambda: beat(box))
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,

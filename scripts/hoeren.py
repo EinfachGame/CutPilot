@@ -1,16 +1,13 @@
 """Gibt Claude ein Gehoer: Geraeusche erkennen, fertigen Ton pruefen, Regiebuch schreiben."""
 import difflib
-import hashlib
 import json
 import math
 import re
 import subprocess
 import tempfile
-import urllib.error
-import urllib.request
 from pathlib import Path
 
-from basis import HOME, Fehler, clock, ffmpeg, load, probe, run, save, workdir
+from basis import HOME, Fehler, clock, fetch, ffmpeg, load, probe, run, save, workdir
 
 MODEL = "https://huggingface.co/k2-fsa/sherpa-onnx-ced-mini-audio-tagging-2024-04-19/resolve/main/"
 FILES = {"model.int8.onnx": "ff29f39f9fbe637f72535160e9d006d61d872fdab0fce838672265b9b38cf946",
@@ -64,19 +61,8 @@ json.dump(out, open(sys.argv[2], "w", encoding="utf-8"))
 
 
 def get_model():
-    STORE.mkdir(parents=True, exist_ok=True)
     for name, digest in FILES.items():
-        target = STORE / name
-        if target.is_file() and hashlib.sha256(target.read_bytes()).hexdigest() == digest:
-            continue
-        try:
-            with urllib.request.urlopen(MODEL + name, timeout=300) as answer:
-                data = answer.read()
-        except urllib.error.URLError as e:
-            raise Fehler(f"Das Geraeusch-Modell liess sich nicht laden: {e}") from None
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise Fehler("Das geladene Geraeusch-Modell stimmt nicht mit dem erwarteten ueberein.")
-        target.write_bytes(data)
+        fetch(MODEL + name, STORE / name, digest)
 
 
 def ready(python):

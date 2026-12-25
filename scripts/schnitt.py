@@ -27,8 +27,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
                    show, tool, workdir)
+from ansicht import write_page  # noqa: E402
 from bauen import build, measure, plan_words, read_plan  # noqa: E402
-from erkennen import find_cam, find_events, parse_area, popular, track, watch  # noqa: E402
+from erkennen import cut_person, find_cam, find_events, parse_area, popular, track, watch  # noqa: E402
 from hoeren import get_model, hearing_test, listen, listen_brief, script_book  # noqa: E402
 from klang import NAMES, effect_file  # noqa: E402
 from kritik import critique  # noqa: E402
@@ -233,11 +234,13 @@ import json, sys, wave
 import numpy
 from faster_whisper import WhisperModel
 wav, out, model, lang, gpu = sys.argv[1:6]
+names = sys.argv[6] if len(sys.argv) > 6 else ""
 m = WhisperModel(model, device="cuda" if gpu == "1" else "cpu",
                  compute_type="float16" if gpu == "1" else "int8")
 with wave.open(wav) as f:
     sound = numpy.frombuffer(f.readframes(f.getnframes()), numpy.int16).astype(numpy.float32) / 32768
-segs, info = m.transcribe(sound, language=lang or None, word_timestamps=True, vad_filter=True)
+segs, info = m.transcribe(sound, language=lang or None, word_timestamps=True, vad_filter=True,
+                           hotwords=names or None)
 words = []
 for s in segs:
     for w in s.words or []:
@@ -397,7 +400,7 @@ def cmd_text(a):
             ffmpeg("-i", Path(a.video).resolve(), "-map", f"0:a:{a.track}", "-af",
                    "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", wav)
             run([venv_python(), "-c", WHISPER, wav, out, a.modell, a.lang or "",
-                 "1" if a.gpu else "0"])
+                 "1" if a.gpu else "0", a.namen or ""])
             save(target, load(out))
     data = load(target)
     lines = [f"[{g[0]['s']:.2f}-{g[-1]['e']:.2f}] " + " ".join(w["w"] for w in g)
@@ -502,6 +505,19 @@ def cmd_verfolgen(a):
     result["check_image"] = str(target)
     result["times"] = [clock(p[0]) for p in chosen]
     show(result)
+
+
+def cmd_ansicht(a):
+    plan = read_plan(a.plan, a.vorschau)
+    video = plan["output"]
+    if a.vorschau:
+        video = video.with_name(video.stem + "-vorschau.mp4")
+    show({"page": str(write_page(plan, Path(a.plan).resolve(), video)),
+          "hint": "Im Browser oeffnen, Stellen anklicken, Anmerkungen kopieren und hier einfuegen."})
+
+
+def cmd_freistellen(a):
+    show(cut_person(a.video, venv_python(), a.von, a.bis, a.bereich, a.ziel, a.hoehe))
 
 
 def cmd_xml(a):
@@ -856,6 +872,7 @@ def main():
     s.add_argument("--track", type=int, default=0)
     s.add_argument("--modell", default="small")
     s.add_argument("--lang", help="z. B. de")
+    s.add_argument("--namen", help="Namen und Fachwoerter, damit sie richtig erkannt werden")
     s.add_argument("--gpu", action="store_true")
     s.add_argument("--neu", action="store_true")
     s.add_argument("--elevenlabs", action="store_true", help="ueber ELEVENLABS_API_KEY, kostet Credits")
@@ -885,6 +902,15 @@ def main():
     s.add_argument("--name")
     s.add_argument("--bilder", type=int, default=15, choices=range(5, 61), metavar="5-60", help="Bilder pro Sekunde")
     s.add_argument("--sicher", type=float, default=0.35)
+    s = add("ansicht", cmd_ansicht, "Seite zum Ansehen und Anmerken", False)
+    s.add_argument("plan")
+    s.add_argument("--vorschau", action="store_true")
+    s = add("freistellen", cmd_freistellen, "Person ohne Greenscreen ausschneiden")
+    s.add_argument("--von", default="0")
+    s.add_argument("--bis")
+    s.add_argument("--bereich", help="nur dieser Teil, etwa die Facecam: x,y,breite,hoehe")
+    s.add_argument("--ziel")
+    s.add_argument("--hoehe", type=int, default=720, choices=range(120, 2161), metavar="120-2160")
     s = add("xml", cmd_xml, "Schnitt fuer Premiere oder DaVinci Resolve", False)
     s.add_argument("plan")
     s.add_argument("--ersetzen", action="store_true")

@@ -293,9 +293,13 @@ def place(plan, item, where, length=None):
         if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(plan["segments"]):
             raise Fehler(f"{where}: Abschnitt {n!r} gibt es nicht.")
         seg = plan["segments"][n - 1]
-        item["at"] = seg["at"] + number(item.get("offset", 0), f"{where}: offset", 0, 86400)
+        fps = float(plan["fps"])
+        # Ohne eigene Zeiten bleibt der Eintrag aus den Uebergaengen heraus
+        item["at"] = seg["at"] + number(item.get("offset", seg["overlap"] / fps if length is None else 0),
+                                        f"{where}: offset", 0, 86400)
         if length is None and "end" not in item and "duration" not in item:
-            item["end"] = seg["at"] + seg["length"]
+            after = plan["segments"][n]["overlap"] if n < len(plan["segments"]) else 0
+            item["end"] = seg["at"] + seg["length"] - after / fps
     item["at"] = seconds(item["at"])
     if "end" in item:
         item["end"] = seconds(item["end"])
@@ -762,7 +766,8 @@ def join_sound(plan, tmp):
 def mix_sound(plan, tmp):
     sound, length = "ton.wav", plan["duration"]
     save_as = ["-map", "[o]", "-c:a", "pcm_s16le", "-ar", RATE, "-y"]
-    for i, s in enumerate(plan["sounds"]):
+
+    def track(s, n, label):
         long = s["end"] - s["at"]
         chain = [f"aresample={RATE}", *atempo(s["speed"]), *([s["sound_chain"]] if s["sound_chain"] else []),
                  "aformat=sample_fmts=fltp:channel_layouts=stereo", f"atrim=duration={f(long)}",
@@ -772,16 +777,24 @@ def mix_sound(plan, tmp):
         out = max(s["fade_out"], min(0.02, long / 4) if s["cut_off"] or "duration" in s else 0)
         if out:
             chain.append(f"afade=t=out:st={f(max(0, long - out))}:d={f(out)}")
-        chain += [f"adelay={round(s['at'] * 1000)}:all=1", "apad", f"atrim=duration={f(length)}"]
-        base = f"[1:a:{s['track']}]{','.join(chain)}"
-        if s.get("duck"):
-            mix = (f"{base},asplit[s][key];[0:a][key]sidechaincompress=threshold=0.02:ratio=8:attack=30"
-                   ":release=500[a];[a][s]")
+        chain.append(f"adelay={round(s['at'] * 1000)}:all=1")
+        return f"[{n}:a:{s['track']}]{','.join(chain)}[{label}]"
+
+    # Sounds, die alles andere leiser machen, brauchen je einen Durchgang. Der Rest geht gesammelt.
+    loud = [s for s in plan["sounds"] if s.get("duck")]
+    rest = [s for s in plan["sounds"] if not s.get("duck")]
+    for i, group in enumerate([[s] for s in loud] + [rest[k:k + 24] for k in range(0, len(rest), 24)]):
+        inputs = [x for s in group for x in ("-ss", f"{s['start']:.3f}", "-i", s["file"])]
+        graph = [track(s, n, f"s{n}") for n, s in enumerate(group, 1)]
+        base = "[0:a]"
+        if group[0].get("duck"):
+            graph += [f"[s1]apad,atrim=duration={f(length)},asplit[s1b][key]",
+                      "[0:a][key]sidechaincompress=threshold=0.02:ratio=8:attack=30:release=500[a]"]
+            base, names = "[a]", "[s1b]"
         else:
-            mix = f"{base}[s];[0:a][s]"
-        ffmpeg("-i", sound, "-ss", f"{s['start']:.3f}", "-i", s["file"], "-filter_complex",
-               f"{mix}amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0[o]",
-               *save_as, f"mix{i}.wav", cwd=tmp)
+            names = "".join(f"[s{n}]" for n in range(1, len(group) + 1))
+        graph.append(f"{base}{names}amix=inputs={len(group) + 1}:duration=first:normalize=0,alimiter=limit=0.95:level=0[o]")
+        ffmpeg("-i", sound, *inputs, "-filter_complex", ";".join(graph), *save_as, f"mix{i}.wav", cwd=tmp)
         sound = f"mix{i}.wav"
     if plan.get("music"):
         m = plan["music"]
@@ -833,6 +846,9 @@ def final_pass(plan, tmp, preset, crf, has_text):
         if shakes:
             keys = [{"t": 0, "zoom": 1, "x": .5, "y": .5, "rotate": 0, "ease": "snap"}]
             chain += ",format=yuv444p," + fx.camera_filter(keys, shakes, fps, w, h) + ",format=yuv420p"
+    # Ebenen mit above_text kommen erst nach der Schrift, etwa fuer Text hinter einer Person
+    order = sorted(enumerate(plan["overlays"]), key=lambda x: bool(x[1].get("above_text")))
+    puts = {}
     for n, o in enumerate(plan["overlays"]):
         info, long = plan.info(o["file"]), o["end"] - o["at"]
         if info["still"]:
@@ -842,10 +858,8 @@ def final_pass(plan, tmp, preset, crf, has_text):
             inputs += [*loop, "-ss", f(o["start"]), "-t", f(long + 0.5), "-i", o["file"]]
         prep, put = fx.overlay_parts(o, n, info, (w, h), fps)
         prepare.append(prep)
-        if put.startswith("["):
-            chain += f"[c{n}];[c{n}]{put}"
-        else:
-            chain += "," + put
+        puts[n] = f"[c{n}];[c{n}]{put}" if put.startswith("[") else "," + put
+    chain += "".join(puts[n] for n, o in order if not o.get("above_text"))
     if plan.get("progress_bar"):
         bar = plan["progress_bar"]
         bh = max(2, round(bar["height"] * h) // 2 * 2)
@@ -854,6 +868,7 @@ def final_pass(plan, tmp, preset, crf, has_text):
                   f":y={0 if bar['position'] == 'top' else h - bh}:shortest=1")
     if has_text:
         chain += ",ass=alles.ass"
+    chain += "".join(puts[n] for n, o in order if o.get("above_text"))
     graph = ";".join([*prepare, chain + ",setsar=1,format=yuv420p[v]"])
     (Path(tmp) / "filter.txt").write_text(graph, encoding="utf-8")
     if plan["codec"] == "h265":
@@ -916,6 +931,12 @@ def build_with(path, preview, replace, card):
         raise Fehler("captions ist an, aber es gibt keinen erkannten Text fuer diese Stellen.")
     preset, crf = ("ultrafast", 27) if preview else ("medium", plan["quality"])
     out.parent.mkdir(parents=True, exist_ok=True)
+    w, h = plan["resolution"]
+    need = 1e9 + plan["duration"] * w * h * float(plan["fps"]) * (0.02 if preview else 0.1)
+    free = shutil.disk_usage(out.parent).free
+    if free < need:
+        raise Fehler(f"Zu wenig Speicherplatz: etwa {need / 1e9:.0f} GB noetig, {free / 1e9:.0f} GB frei. "
+                     "Der Ordner zwischenspeicher neben alten Plaenen darf geloescht werden.")
     total = len(plan["segments"])
     with tempfile.TemporaryDirectory(prefix="schnitt-", dir=out.parent) as tmp:
         has_text = make_ass(plan, words, Path(tmp) / "alles.ass")

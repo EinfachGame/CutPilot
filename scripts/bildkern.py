@@ -297,9 +297,47 @@ def follow_object(job):
     return {"points": [[round(float(v), 4) for v in row] for row in data], "lost": lost}
 
 
+# ------------------------------------------------------------ Freistellen
+
+def cut_out(job):
+    """Trennt Personen vom Hintergrund, Bild fuer Bild mit Gedaechtnis gegen Flackern."""
+    import onnxruntime
+    session = onnxruntime.InferenceSession(job["model"], providers=["CPUExecutionProvider"])
+    x, y, aw, ah = job["area"]
+    w = round(job["width"] * aw * job["scale"] / 2) * 2
+    h = round(job["height"] * ah * job["scale"] / 2) * 2
+    size = w * h * 3
+    read = [job["ffmpeg"], "-v", "error", "-nostdin", "-ss", f"{job['start']:.3f}", "-t", f"{job['end'] - job['start']:.3f}",
+            "-i", job["video"], "-an", "-vf", f"fps={job['rate']}:start_time=0,crop=iw*{aw}:ih*{ah}:iw*{x}:ih*{y},scale={w}:{h}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    write = [job["ffmpeg"], "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-r", str(job["rate"]),
+             "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-q:v", "11", job["target"]]
+    memory = [np.zeros([1, 1, 1, 1], np.float32)] * 4
+    ratio = np.array([min(1.0, 512 / max(w, h))], np.float32)
+    n, covered = 0, []
+    with subprocess.Popen(read, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size) as src, \
+            subprocess.Popen(write, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL) as dst:
+        while True:
+            raw = src.stdout.read(size)
+            if len(raw) < size:
+                break
+            img = np.frombuffer(raw, np.uint8).reshape(h, w, 3).astype(np.float32) / 255
+            names = ("r1i", "r2i", "r3i", "r4i")
+            front, alpha, *memory = session.run(None, {"src": img.transpose(2, 0, 1)[None], "downsample_ratio": ratio,
+                                                       **dict(zip(names, memory))})
+            covered.append(float(alpha.mean()))
+            out = np.concatenate([front[0], alpha[0]], axis=0).transpose(1, 2, 0)
+            dst.stdin.write((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8).tobytes())
+            n += 1
+        dst.stdin.close()
+    if not n:
+        return {"error": "In diesem Zeitraum gibt es kein Bild."}
+    return {"frames": n, "covered": round(float(np.mean(covered)), 3), "size": [w, h]}
+
+
 if __name__ == "__main__":
     with open(sys.argv[2], encoding="utf-8") as f:
         task = json.load(f)
-    answer = {"gesicht": face_camera, "schrift": read_events, "vorlage": match_events, "spur": follow_object}[sys.argv[1]](task)
+    answer = {"gesicht": face_camera, "schrift": read_events, "vorlage": match_events, "spur": follow_object, "freistellen": cut_out}[sys.argv[1]](task)
     with open(sys.argv[3], "w", encoding="utf-8") as f:
         json.dump(answer, f, ensure_ascii=False)
