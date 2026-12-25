@@ -1,0 +1,31 @@
+---
+name: langvideo
+description: Schneidet Aufnahmen zu einem langen YouTube-Video im Querformat, mit Einstieg, Zooms, Texten, Musik und Kapiteln. Verwenden bei "schneid mein Video", "mach ein YouTube-Video daraus", "schneid den Stream zusammen", "nimm die Pausen raus".
+argument-hint: "[videodateien] [wunschlänge]"
+model: claude-opus-5-6
+allowed-tools: Read Write Edit Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/schnitt.py" *) Bash(python "${CLAUDE_PLUGIN_ROOT}/scripts/schnitt.py" *) Bash(py "${CLAUDE_PLUGIN_ROOT}/scripts/schnitt.py" *)
+---
+
+# Langes Video schneiden
+
+Auftrag: $ARGUMENTS
+
+Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf und Regeln gelten auch hier. Dann `${CLAUDE_PLUGIN_ROOT}/referenz/plan.md` und `${CLAUDE_PLUGIN_ROOT}/referenz/effekte.md`.
+
+## In Runden arbeiten wie ein Cutter
+
+1. **Inhalt.** `text.txt` lesen und den Ablauf in 4 bis 8 Kapitel teilen. Festhalten, was rausfliegt und warum: Wiederholungen, Technikprobleme, Leerlauf.
+2. **Rohschnitt.** `rohschnitt --nach sprache` bei viel Gerede, `--nach ton` bei wenig. Danach `doppelt` prüfen. Den Plan von Hand durchgehen: Wichtiges Spielgeschehen ohne Sprache wieder hineinnehmen.
+3. **Einstieg.** Die ersten 5 bis 20 Sekunden zeigen, worum es geht, gern mit einem kurzen Vorgriff auf den Höhepunkt. Langes Intro vermeiden.
+4. **Rhythmus.** Schnelle und ruhige Stellen abwechseln. Lange Wege oder Farmen mit `speed` 2 bis 8 raffen und leise machen, wichtige Momente in Zeitlupe.
+5. **Bild.** Zooms auf Reaktionen und Details, Bild-im-Bild für Erklärungen, Pfeile oder Kreise für Hinweise.
+6. **Ton.** Sprache klar vor allem anderen. Musik leise (`volume_db` um -22), unter Sprache automatisch leiser. Störgeräusche mit `denoise` und `low_cut`.
+7. **Schluss.** Kurz, ohne langes Ausklingen. Für den Abspann bei Bedarf 10 bis 20 Sekunden ruhiges Bild.
+
+Bei Ergebnissen über 10 Minuten zuerst Einstieg und ein Kapitel als Vorschau zeigen und eine Rückmeldung holen, bevor alles gebaut wird.
+
+## Mitliefern
+
+- Kapitel: `chapter` am ersten Abschnitt jedes Kapitels. Die Ausgabe nennt fertige Zeilen für die Videobeschreibung.
+- Die `.srt`-Datei zum Hochladen als Untertitel. Ins Bild brennen nur auf Wunsch.
+- Drei Titelvorschläge und mit `standbild` ein bis zwei Bilder fürs Thumbnail.

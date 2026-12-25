@@ -1,0 +1,786 @@
+"""Liest einen Schnittplan, prueft ihn und baut daraus das fertige Video."""
+import array
+import json
+import math
+import os
+import re
+import shutil
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+import effekte as fx
+from basis import RATE, Fehler, clock, ffmpeg, load, nice_fps, probe, seconds, workdir
+from effekte import f, number, only
+
+FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
+PLAN_KEYS = {"format", "output", "segments", "captions", "caption_style", "fps", "resolution", "replace",
+             "music", "sounds", "overlays", "texts", "effects", "progress_bar", "loudness", "quality", "codec"}
+SEGMENT_KEYS = {"source", "image", "background", "start", "end", "duration", "speed", "zoom", "x", "y", "follow",
+                "layout", "cam", "cam_height", "camera", "effects", "stabilize", "smooth_slowmo", "reverse",
+                "freeze", "transition", "fade_in", "fade_out", "track", "audio", "mute", "volume_db",
+                "audio_effects", "text", "chapter", "captions"}
+TRANSITIONS = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
+               "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "smoothup",
+               "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop", "zoomin", "pixelize",
+               "radial", "hblur", "squeezeh", "squeezev", "coverleft", "coverright", "revealleft",
+               "revealright", "diagtl", "diagbr", "hlwind", "hrwind", "vertopen", "horzopen"}
+
+
+# ---------------------------------------------------------------- Plan lesen
+
+class Plan(dict):
+    def info(self, path):
+        cache = self.setdefault("_infos", {})
+        if path not in cache:
+            cache[path] = probe(path)
+        return cache[path]
+
+
+def read_plan(path, preview=False):
+    raw = load(path)
+    base = Path(path).resolve().parent
+    if not isinstance(raw, dict) or not isinstance(raw.get("segments"), list) or not raw["segments"]:
+        raise Fehler("Der Plan hat keine Abschnitte (segments).")
+    only(raw, PLAN_KEYS, "Plan")
+    plan = Plan(raw)
+    if plan.get("format") not in FORMATS:
+        raise Fehler(f"format ist {', '.join(FORMATS)}.")
+    if not plan.get("output") or Path(plan["output"]).suffix.lower() != ".mp4":
+        raise Fehler("output fehlt oder endet nicht auf .mp4.")
+    plan["output"] = (base / plan["output"]).resolve()
+    size = plan.get("resolution", FORMATS[plan["format"]])
+    if not isinstance(size, (list, tuple)) or len(size) != 2:
+        raise Fehler("resolution braucht [breite, hoehe].")
+    size = [int(number(s, "resolution", 128, 4096)) // 2 * 2 for s in size]
+    if preview:
+        scale = min(1, 640 / max(size))
+        size = [round(s * scale) // 2 * 2 for s in size]
+    plan["resolution"] = size
+    number(plan.setdefault("loudness", -14), "loudness", -30, -8)
+    number(plan.setdefault("quality", 18), "quality", 10, 32)
+    if plan.setdefault("codec", "h264") not in ("h264", "h265"):
+        raise Fehler("codec ist h264 oder h265.")
+
+    first_video = None
+    for i, seg in enumerate(plan["segments"], 1):
+        read_segment(plan, seg, i, base)
+        if first_video is None and seg["kind"] == "video":
+            first_video = plan.info(seg["file"])
+    rate = plan.get("fps", min(first_video["fps"], 60) if first_video else 30)
+    plan["fps"] = nice_fps(number(rate, "fps", 1, 240))
+    if preview:
+        plan["fps"] = nice_fps(min(plan["fps"], 30))
+    fps = float(plan["fps"])
+
+    at = 0
+    for i, seg in enumerate(plan["segments"], 1):
+        seg["frames"] = max(1, round((seg["end"] - seg["start"]) / seg["speed"] * fps))
+        seg["length"] = seg["frames"] / fps
+        seg["overlap"] = 0
+        where = f"Abschnitt {i}"
+        t = seg.get("transition")
+        if t:
+            if i == 1:
+                raise Fehler("Abschnitt 1 hat nichts davor, also keinen Uebergang. fade_in geht.")
+            t = {"type": t} if isinstance(t, str) else t
+            only(t, {"type", "duration"}, f"{where}: transition")
+            if t.get("type") not in TRANSITIONS:
+                raise Fehler(f"{where}: Uebergang {t.get('type')!r} gibt es nicht. Moeglich: "
+                             + ", ".join(sorted(TRANSITIONS)))
+            before = plan["segments"][i - 2]
+            seg["overlap"] = max(2, round(number(t.get("duration", 0.5), f"{where}: transition", 0.05, 5) * fps))
+            if seg["overlap"] + before["overlap"] > before["frames"] or seg["overlap"] > seg["frames"]:
+                raise Fehler(f"{where}: der Uebergang ist laenger als einer der beiden Abschnitte.")
+            seg["transition"] = t
+        at -= seg["overlap"]
+        seg["first"], seg["at"] = at, at / fps
+        at += seg["frames"]
+        for side in ("fade_in", "fade_out"):
+            number(seg.setdefault(side, 0), f"{where}: {side}", 0, seg["length"])
+        seg["effects"] = fx.check_effects(seg.get("effects", []), seg["length"], where)
+        for e in seg["effects"]:
+            if e["type"] == "lut":
+                e["file"] = existing(base, e["file"], where)
+    for a, b in zip(plan["segments"], plan["segments"][1:]):
+        if a["overlap"] + b["overlap"] > a["frames"]:
+            raise Fehler("Zwei Uebergaenge ueberschneiden sich in einem zu kurzen Abschnitt.")
+    plan["frames"] = at
+    plan["duration"] = at / fps
+    read_layers(plan, base)
+    files = {s["file"] for s in plan["segments"] if s.get("file")} | {s["file"] for s in plan["sounds"]} | \
+        {o["file"] for o in plan["overlays"]}
+    if plan["output"] in files:
+        raise Fehler("output darf keine der verwendeten Dateien sein.")
+    plan["hdr"] = any(plan.info(s["file"]).get("hdr") for s in plan["segments"] if s["kind"] == "video")
+    plan["chapters"] = [(s["at"], str(s["chapter"])) for s in plan["segments"] if s.get("chapter")]
+    return plan
+
+
+def existing(base, name, where):
+    path = (base / str(name)).resolve()
+    if not path.is_file():
+        raise Fehler(f"{where}: Datei nicht gefunden: {path}")
+    return path
+
+
+def read_segment(plan, seg, i, base):
+    where = f"Abschnitt {i}"
+    only(seg, SEGMENT_KEYS, where)
+    kinds = [k for k in ("source", "image", "background") if k in seg]
+    if len(kinds) != 1:
+        raise Fehler(f"{where}: genau eins von source, image oder background angeben.")
+    for name, default, low, high in (("speed", 1, 0.1, 20), ("zoom", 1, 1, 8), ("x", 0.5, 0, 1),
+                                     ("y", 0.5, 0, 1), ("volume_db", 0, -60, 20)):
+        seg[name] = number(seg.get(name, default), f"{where}: {name}", low, high)
+    seg["file"], seg["track"], seg["kind"] = None, seg.get("track", 0), kinds[0]
+    if kinds[0] == "source":
+        seg["kind"], seg["file"] = "video", existing(base, seg["source"], where)
+        info = plan.info(seg["file"])
+        if not info["has_video"] or info["still"]:
+            raise Fehler(f"{where}: {seg['file'].name} ist kein Video. Fuer Fotos image nehmen.")
+        if "start" not in seg:
+            raise Fehler(f"{where}: start fehlt.")
+        seg["start"] = seconds(seg["start"])
+        if "freeze" in seg:
+            seg["end"] = seg["start"] + number(seg["freeze"], f"{where}: freeze", 0.05, 600)
+            if seg["start"] >= info["duration"]:
+                raise Fehler(f"{where}: das Standbild liegt hinter dem Videoende.")
+            seg["speed"] = 1
+        else:
+            if "end" not in seg:
+                raise Fehler(f"{where}: end fehlt.")
+            seg["end"] = seconds(seg["end"])
+            if seg["end"] > info["duration"] + 0.1:
+                raise Fehler(f"{where}: endet bei {clock(seg['end'])}, das Video ist aber nur "
+                             f"{clock(info['duration'])} lang.")
+        if seg["end"] - seg["start"] < 0.05:
+            raise Fehler(f"{where}: ist zu kurz oder endet vor dem Anfang.")
+        if seg.get("reverse") and seg["end"] - seg["start"] > 30:
+            raise Fehler(f"{where}: rueckwaerts geht nur bis 30 Sekunden, das braucht sehr viel Speicher.")
+        if not isinstance(seg["track"], int) or seg["track"] < 0 or \
+                (seg["track"] and seg["track"] >= info["audio_tracks"]):
+            raise Fehler(f"{where}: Tonspur {seg['track']} gibt es nicht.")
+        silent = seg.get("mute") or "freeze" in seg
+        seg["audio_file"] = seg["file"] if info["audio_tracks"] and not silent else None
+        if seg.get("audio") and not silent:
+            clean = existing(base, seg["audio"], where)
+            got = plan.info(clean)
+            if not got["audio_tracks"] or abs(got["duration"] - info["duration"]) > 1:
+                raise Fehler(f"{where}: {clean.name} muss Ton haben und so lang sein wie das ganze Video, "
+                             "sonst laeuft er versetzt.")
+            seg["audio_file"], seg["track"] = clean, 0
+    else:
+        seg["start"], seg["speed"], seg["audio_file"] = 0.0, 1, None
+        seg["end"] = seconds(seg.get("duration", 3))
+        if not 0.05 <= seg["end"] <= 600:
+            raise Fehler(f"{where}: duration liegt zwischen 0,05 und 600 Sekunden.")
+        if kinds[0] == "image":
+            seg["file"] = existing(base, seg["image"], where)
+            if not plan.info(seg["file"])["has_video"]:
+                raise Fehler(f"{where}: {seg['file'].name} ist kein Bild.")
+        else:
+            fx.color(seg["background"], where)
+    tall = plan["resolution"][1] >= plan["resolution"][0]
+    seg["layout"] = seg.get("layout", "crop" if tall else "fit")
+    if seg["layout"] not in ("fit", "crop", "blur", "split"):
+        raise Fehler(f"{where}: layout ist fit, crop, blur oder split.")
+    if seg["layout"] == "split":
+        fx.rect(seg.get("cam"), f"{where}: cam")
+        number(seg.setdefault("cam_height", 0.35), f"{where}: cam_height", 0.1, 0.9)
+    if "follow" in seg:
+        if seg["layout"] not in ("crop", "split"):
+            raise Fehler(f"{where}: follow geht nur mit layout crop oder split.")
+        seg["follow"] = fx.keyframes(seg["follow"], {"x": (seg["x"], 0, 1), "y": (seg["y"], 0, 1)}, where)
+    if "camera" in seg:
+        seg["camera"] = fx.keyframes(seg["camera"], fx.CAMERA, f"{where}: camera", focus=True)
+    seg["sound_chain"] = fx.sound_chain(seg.get("audio_effects", []), where)
+
+
+def place(plan, item, where, length=None):
+    if ("at" in item) == ("segment" in item):
+        raise Fehler(f"{where}: entweder at (Zeit im fertigen Video) oder segment angeben.")
+    if "segment" in item:
+        n = item["segment"]
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= len(plan["segments"]):
+            raise Fehler(f"{where}: Abschnitt {n!r} gibt es nicht.")
+        seg = plan["segments"][n - 1]
+        item["at"] = seg["at"] + number(item.get("offset", 0), f"{where}: offset", 0, 86400)
+        if length is None and "end" not in item and "duration" not in item:
+            item["end"] = seg["at"] + seg["length"]
+    item["at"] = seconds(item["at"])
+    if "end" in item:
+        item["end"] = seconds(item["end"])
+    else:
+        item["end"] = item["at"] + seconds(item.get("duration", length if length is not None else 3))
+    if item["at"] >= plan["duration"]:
+        raise Fehler(f"{where}: beginnt erst nach dem Videoende ({clock(plan['duration'])}).")
+    item["cut_off"] = item["end"] > plan["duration"] + 0.2
+    item["end"] = min(item["end"], plan["duration"])
+    if item["end"] - item["at"] < 0.03:
+        raise Fehler(f"{where}: ist zu kurz oder endet vor dem Anfang.")
+
+
+def read_layers(plan, base):
+    for name in ("sounds", "overlays", "texts"):
+        if not isinstance(plan.setdefault(name, []), list):
+            raise Fehler(f"{name} ist eine Liste.")
+    for i, o in enumerate(plan["overlays"], 1):
+        where = f"Ebene {i}"
+        fx.check_overlay(o, where)
+        o["file"] = existing(base, o["file"], where)
+        info = plan.info(o["file"])
+        if not info["has_video"]:
+            raise Fehler(f"{where}: {o['file'].name} enthaelt kein Bild.")
+        o["start"] = seconds(o.get("start", 0))
+        moving = not info["still"]
+        if moving and o["start"] >= info["duration"]:
+            raise Fehler(f"{where}: start liegt hinter dem Ende der Datei.")
+        place(plan, o, where, info["duration"] - o["start"] if moving and not o.get("loop") else None)
+        if moving and not o.get("loop"):
+            o["end"] = min(o["end"], o["at"] + info["duration"] - o["start"])
+        if "volume_db" in o:
+            if not info["audio_tracks"]:
+                raise Fehler(f"{where}: {o['file'].name} hat keinen Ton, volume_db weglassen.")
+            plan["sounds"].append({"file": str(o["file"]), "at": o["at"], "start": o["start"],
+                                   "duration": o["end"] - o["at"], "volume_db": o["volume_db"]})
+    for i, snd in enumerate(plan["sounds"], 1):
+        where = f"Sound {i}"
+        only(snd, {"file", "at", "segment", "offset", "start", "duration", "end", "volume_db", "duck", "captions",
+                   "fade_in", "fade_out", "speed", "audio_effects", "track"}, where)
+        if "file" not in snd:
+            raise Fehler(f"{where}: file fehlt.")
+        snd["file"] = existing(base, snd["file"], where)
+        info = plan.info(snd["file"])
+        snd["track"] = snd.get("track", 0)
+        if snd["track"] not in range(info["audio_tracks"]):
+            raise Fehler(f"{where}: {snd['file'].name} hat diese Tonspur nicht.")
+        snd["start"] = seconds(snd.get("start", 0))
+        snd["speed"] = number(snd.get("speed", 1), f"{where}: speed", 0.5, 4)
+        rest = (info["duration"] - snd["start"]) / snd["speed"]
+        if rest <= 0:
+            raise Fehler(f"{where}: start liegt hinter dem Ende der Datei.")
+        place(plan, snd, where, rest)
+        number(snd.setdefault("volume_db", 0), f"{where}: volume_db", -60, 20)
+        for side in ("fade_in", "fade_out"):
+            number(snd.setdefault(side, 0), f"{where}: {side}", 0, 60)
+        snd["sound_chain"] = fx.sound_chain(snd.get("audio_effects", []), where)
+        if snd.get("captions") and not (workdir(snd["file"]) / "text.json").is_file():
+            raise Fehler(f"{where}: fuer captions zuerst den Text dieser Datei erkennen.")
+    for i, t in enumerate(plan["texts"], 1):
+        fx.check_text(t, f"Text {i}")
+        place(plan, t, f"Text {i}")
+    plan["effects"] = fx.check_effects(plan.get("effects", []), plan["duration"], "Gesamtes Video")
+    for e in plan["effects"]:
+        if e["type"] == "lut":
+            e["file"] = existing(base, e["file"], "Gesamtes Video")
+    if plan.get("music"):
+        m = plan["music"]
+        only(m, {"file", "volume_db", "start", "fade_in", "fade_out", "duck"}, "music")
+        if "file" not in m:
+            raise Fehler("music braucht file.")
+        m["file"] = existing(base, m["file"], "music")
+        if not plan.info(m["file"])["audio_tracks"]:
+            raise Fehler("Die Musikdatei hat keinen Ton.")
+        number(m.setdefault("volume_db", -22), "music.volume_db", -60, 6)
+        m["start"] = seconds(m.get("start", 0))
+        number(m.setdefault("fade_in", 0), "music.fade_in", 0, 60)
+        number(m.setdefault("fade_out", 1.5), "music.fade_out", 0, 60)
+    if plan.get("progress_bar"):
+        bar = plan["progress_bar"] = {} if plan["progress_bar"] is True else plan["progress_bar"]
+        only(bar, {"color", "height", "position"}, "progress_bar")
+        fx.color(bar.setdefault("color", "#FFD400"), "progress_bar")
+        number(bar.setdefault("height", 0.008), "progress_bar.height", 0.002, 0.1)
+        if bar.setdefault("position", "bottom") not in ("top", "bottom"):
+            raise Fehler("progress_bar.position ist top oder bottom.")
+
+
+# ---------------------------------------------------------------- Untertitel
+
+def words_between(file, start, end, speed, replace, cache):
+    path = workdir(file) / "text.json"
+    if path not in cache:
+        cache[path] = load(path)["words"] if path.is_file() else []
+    out = []
+    for w in cache[path]:
+        if not start <= (w["s"] + w["e"]) / 2 < end:
+            continue
+        s, e = max(0, (w["s"] - start) / speed), min(end - start, w["e"] - start) / speed
+        text = w["w"]
+        for old, new in replace.items():
+            text = re.sub(rf"(?<!\w){re.escape(old)}(?!\w)", lambda _: str(new), text, flags=re.I)
+        if text.strip():
+            out.append({"w": text.strip(), "s": s, "e": max(e, s + 0.05)})
+    return out
+
+
+def plan_words(plan):
+    """Woerter mit Zeiten im fertigen Video. Sprecherstimmen gehen vor."""
+    cache, replace = {}, plan.get("replace") or {}
+    voices = [{"w": w["w"], "s": w["s"] + s["at"], "e": w["e"] + s["at"]}
+              for s in plan["sounds"] if s.get("captions")
+              for w in words_between(s["file"], s["start"], s["start"] + (s["end"] - s["at"]) * s["speed"],
+                                     s["speed"], replace, cache)]
+    own = []
+    for seg in plan["segments"]:
+        if not seg["audio_file"] or seg.get("reverse") or seg.get("captions") is False:
+            continue
+        for w in words_between(seg["file"], seg["start"], seg["end"], seg["speed"], replace, cache):
+            s, e = w["s"] + seg["at"], w["e"] + seg["at"]
+            if not any(s < v["e"] + 0.3 and e > v["s"] - 0.3 for v in voices):
+                own.append({"w": w["w"], "s": s, "e": e})
+    return sorted(voices + own, key=lambda w: w["s"])
+
+
+def groups(words, most):
+    group = []
+    for w in words:
+        if group and (len(group) >= most or w["s"] - group[-1]["e"] > 0.6 or group[-1]["w"][-1] in ".!?"):
+            yield group
+            group = []
+        group.append(w)
+    if group:
+        yield group
+
+
+def caption_events(plan, words, st):
+    w, h = plan["resolution"]
+    out, all_groups = [], list(groups(words, int(number(st["words"], "caption_style.words", 1, 20))))
+    main = fx.ass_color(st["color"], "caption_style.color")
+    for i, g in enumerate(all_groups):
+        following = all_groups[i + 1][0]["s"] if i + 1 < len(all_groups) else plan["duration"]
+        end = min(g[-1]["e"] + 0.25, max(following, g[0]["s"] + 0.05), plan["duration"])
+        shown = [fx.ass_text(x["w"].upper() if st["uppercase"] else x["w"]) for x in g]
+        pop = "{\\fscx80\\fscy80\\t(0,90,\\fscx106\\fscy106)\\t(90,150,\\fscx100\\fscy100)}"
+        if not st["highlight"]:
+            if end - g[0]["s"] >= 0.01:
+                out.append(fx.event(g[0]["s"], end, "Sub", (pop if st["animation"] == "pop" else "") + " ".join(shown), 90))
+            continue
+        for k, x in enumerate(g):
+            stop = g[k + 1]["s"] if k + 1 < len(g) else end
+            parts = list(shown)
+            parts[k] = f"{{\\1c{fx.ass_color(st['highlight'], 'caption_style.highlight')}&}}{parts[k]}{{\\1c{main}&}}"
+            if stop - x["s"] >= 0.01:
+                out.append(fx.event(x["s"], stop, "Sub",
+                                    (pop if st["animation"] == "pop" and not k else "") + " ".join(parts), 90))
+    return out
+
+
+def make_ass(plan, words, target):
+    w, h = plan["resolution"]
+    tall = h > w
+    st = {"font": "Arial", "color": "#FFFFFF", "outline": "#000000", "box": None, "highlight": None,
+          "uppercase": False, "words": 3 if tall else 7, "size": 0.048 if tall else 0.055,
+          "bottom": 0.27 if tall else 0.07, "animation": "none"}
+    only(plan.get("caption_style") or {}, st, "caption_style")
+    st.update(plan.get("caption_style") or {})
+    if re.search(r"[,\\{}]", str(st["font"])) or st["animation"] not in ("none", "pop"):
+        raise Fehler("caption_style: font oder animation (none, pop) stimmt nicht.")
+    size = round(h * number(st["size"], "caption_style.size", 0.01, 0.2))
+    size = min(size, round(w * 0.12))
+    events = []
+    for seg in plan["segments"]:
+        if seg.get("text"):
+            events.append(fx.event(seg["at"], seg["at"] + seg["length"], "Titel", fx.ass_text(seg["text"]), 80))
+    if plan.get("captions"):
+        events += caption_events(plan, words, st)
+    for i, t in enumerate(plan["texts"], 1):
+        events += fx.text_events(t, w, h, f"Text {i}")
+    if not events:
+        return False
+    side = round(w * 0.08)
+    sub = {"n": "Sub", "font": st["font"], "size": size, "c": fx.ass_color(st["color"]),
+           "o": fx.ass_color(st["box"] or st["outline"], "caption_style"), "b": 3 if st["box"] else 1,
+           "line": max(1, round(size * (0.18 if st["box"] else 0.09))), "sh": 0 if st["box"] else 1, "al": 2,
+           "m": side, "v": round(h * number(st["bottom"], "caption_style.bottom", 0, 0.9))}
+    title = {**sub, "n": "Titel", "size": round(size * 1.05), "al": 8, "v": round(h * (0.13 if tall else 0.07))}
+    Path(target).write_text("\n".join(fx.ass_head(w, h, [sub, title, *fx.text_styles(h, st["font"])]) + events)
+                            + "\n", encoding="utf-8")
+    return True
+
+
+def write_srt(plan, words, target):
+    def stamp(t):
+        ms = round(t * 1000)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+    lines = [(g[0]["s"], g[-1]["e"] + 0.1, " ".join(x["w"] for x in g)) for g in groups(words, 9)]
+    blocks = []
+    for i, (s, e, text) in enumerate(lines):
+        e = min(e, plan["duration"], lines[i + 1][0] if i + 1 < len(lines) else e)
+        if e > s:
+            blocks.append(f"{len(blocks) + 1}\n{stamp(s)} --> {stamp(e)}\n{text}\n")
+    if blocks:
+        Path(target).write_text("\n".join(blocks), encoding="utf-8")
+    return bool(blocks)
+
+
+# ---------------------------------------------------------------- Bild je Abschnitt
+
+def picture_filter(plan, seg, tag, lut_name, stable):
+    w, h = plan["resolution"]
+    fps = plan["fps"]
+    rate = f"{fps.numerator}/{fps.denominator}"
+    info = plan.info(seg["file"]) if seg["file"] else {}
+    head = []
+    if info.get("interlaced"):
+        head.append("bwdif")
+    if stable:
+        head.append(f"vidstabtransform=input={stable}:smoothing=20:crop=black:optzoom=1,unsharp=5:5:0.4")
+    if seg.get("reverse"):
+        head += [f"trim=duration={f(seg['end'] - seg['start'])}", "reverse", "setpts=PTS-STARTPTS"]
+    if "freeze" in seg:
+        head += ["trim=end_frame=1", "setpts=PTS-STARTPTS", f"fps={rate}", "loop=loop=-1:size=1:start=0",
+                 f"setpts=N/({rate})/TB"]
+    elif seg["kind"] == "video":
+        if seg["speed"] != 1:
+            head.append(f"setpts=PTS/{seg['speed']}")
+        if seg.get("smooth_slowmo") and seg["speed"] < 1:
+            head.append(f"minterpolate=fps={rate}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir")
+        head += [f"fps={rate}:start_time=0", "tpad=stop_mode=clone:stop_duration=2"]
+    head.append("scale=trunc(iw*sar/2)*2:ih,setsar=1")
+    if info.get("hdr"):
+        head.append("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,"
+                    "zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+    z, x, y = seg["zoom"], seg["x"], seg["y"]
+
+    def fill(ww, hh, cx, cy):
+        return (f"scale={ww}:{hh}:force_original_aspect_ratio=increase,"
+                f"crop={ww}:{hh}:'clip(iw*({cx})-ow/2,0,iw-ow)':'clip(ih*({cy})-oh/2,0,ih-oh)'")
+
+    zoom = (f"crop=iw/{z}:ih/{z}:'clip(iw*{x}-ow/2,0,iw-ow)':'clip(ih*{y}-oh/2,0,ih-oh)'," if z > 1 else "")
+    cx, cy = (0.5, 0.5) if z > 1 else (x, y)
+    if seg.get("follow"):
+        cx = fx.curve([(k["t"], k["x"], k["ease"]) for k in seg["follow"]], "t")
+        cy = fx.curve([(k["t"], k["y"], k["ease"]) for k in seg["follow"]], "t")
+    start = f"[0:v:0]{','.join(head)}"
+    if seg["layout"] == "fit":
+        body = (f"{start},{zoom}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2")
+    elif seg["layout"] == "crop":
+        body = f"{start},{zoom}{fill(w, h, cx, cy)}"
+    elif seg["layout"] == "blur":
+        bw, bh = w // 8 * 2, h // 8 * 2
+        body = (f"{start},{zoom}split[a][b];[a]{fill(bw, bh, 0.5, 0.5)},boxblur=8:2,scale={w}:{h},"
+                f"eq=brightness=-0.12[bg];[b]scale={w}:{h}:force_original_aspect_ratio=decrease"
+                f":force_divisible_by=2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2")
+    else:
+        c, top = seg["cam"], round(h * seg["cam_height"]) // 2 * 2
+        body = (f"{start},split[a][b];[a]crop=iw*{c[2]}:ih*{c[3]}:iw*{c[0]}:ih*{c[1]},{fill(w, top, 0.5, 0.5)}[cam];"
+                f"[b]{zoom}{fill(w, h - top, cx, cy)}[game];[cam][game]vstack")
+    body += ",setsar=1,format=yuv420p"
+    # hide zuerst, damit Verdecktes auch beim Zoomen verdeckt bleibt
+    first = [e for e in seg["effects"] if e["type"] == "hide"]
+    later = [e for e in seg["effects"] if e["type"] not in ("hide", "shake")]
+    shakes = [e for e in seg["effects"] if e["type"] == "shake"]
+    if first:
+        body += "," + fx.effect_chain(first, w, h, f"{tag}h", lut_name)
+    if seg.get("camera") or shakes:
+        keys = seg.get("camera") or [{"t": 0, "zoom": 1, "x": .5, "y": .5, "rotate": 0, "ease": "snap"}]
+        body += ",format=yuv444p," + fx.camera_filter(keys, shakes, fps, w, h) + ",format=yuv420p"
+    if later:
+        body += "," + fx.effect_chain(later, w, h, f"{tag}e", lut_name)
+    if seg["fade_in"]:
+        body += f",fade=t=in:st=0:d={f(seg['fade_in'])}"
+    if seg["fade_out"]:
+        body += f",fade=t=out:st={f(seg['length'] - seg['fade_out'])}:d={f(seg['fade_out'])}"
+    return body + ",setsar=1,format=yuv420p[v]"
+
+
+def encoder(plan, preset, crf, joinable=True):
+    fps = plan["fps"]
+    # stitchable: Teile mit gleicher Qualitaet lassen sich ohne Neuberechnung verbinden
+    extra = ["-x264-params", "stitchable=1"] if joinable else []
+    return ["-r", f"{fps.numerator}/{fps.denominator}", "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+            "-profile:v", "high", "-pix_fmt", "yuv420p", *extra, "-g", str(round(float(fps) * 2)),
+            "-video_track_timescale", "90000", "-an", "-y"]
+
+
+def atempo(speed):
+    out = []
+    while speed < 0.5:
+        out.append("atempo=0.5")
+        speed /= 0.5
+    if abs(speed - 1) > 1e-6:
+        out.append(f"atempo={f(speed)}")
+    return out
+
+
+def render_segment(plan, seg, i, tmp, code):
+    name, tag = f"s{i:04d}", f"g{i}"
+    length = seg["end"] - seg["start"]
+    luts = {}
+
+    def lut_name(path):
+        if path not in luts:
+            luts[path] = f"{tag}-{len(luts)}.cube"
+            shutil.copyfile(path, Path(tmp) / luts[path])
+        return luts[path]
+
+    rate = f"{plan['fps'].numerator}/{plan['fps'].denominator}"
+    if seg["kind"] == "video":
+        margin = 0 if seg.get("reverse") else 1
+        source = ["-ss", f"{seg['start']:.3f}", "-t", f"{length + margin:.3f}", "-i", seg["file"]]
+    elif seg["kind"] == "image":
+        source = ["-loop", "1", "-framerate", rate, "-t", f"{length + 1:.3f}", "-i", seg["file"]]
+    else:
+        w, h = plan["resolution"]
+        source = ["-f", "lavfi", "-i", f"color=0x{seg['background'][1:]}:s={w}x{h}:r={rate}:d={length + 1:.3f}"]
+    stable = None
+    if seg.get("stabilize") and seg["kind"] == "video" and "freeze" not in seg:
+        stable = f"{name}.trf"
+        ffmpeg(*source, "-map", "0:v:0", "-vf", f"vidstabdetect=shakiness=6:accuracy=12:result={stable}",
+               "-f", "null", "-", cwd=tmp)
+    ffmpeg(*source, "-filter_complex", picture_filter(plan, seg, tag, lut_name, stable), "-map", "[v]",
+           "-frames:v", seg["frames"], *code, f"{name}.mp4", cwd=tmp)
+    samples = sample(plan, seg["first"] + seg["frames"]) - sample(plan, seg["first"])
+    dur = samples / RATE
+    if seg["audio_file"]:
+        chain = ["aresample=async=1:first_pts=0"]
+        if seg.get("reverse"):
+            chain.append("areverse")
+        chain += atempo(seg["speed"]) + ([seg["sound_chain"]] if seg["sound_chain"] else [])
+        chain.append(f"volume={seg['volume_db']}dB")
+        source = ["-ss", f"{seg['start']:.3f}", "-t", f"{length:.3f}", "-i", seg["audio_file"]]
+        pick = f"0:a:{seg['track']}"
+    else:
+        chain, source, pick = [], ["-f", "lavfi", "-i", f"anullsrc=r={RATE}:cl=stereo"], "0:a:0"
+    soft = min(0.008, dur / 4)
+    a, b = max(seg["fade_in"], soft), max(seg["fade_out"], soft)
+    chain += [f"aresample={RATE}", "aformat=sample_fmts=s16:channel_layouts=stereo", "apad",
+              f"atrim=end_sample={samples}", f"afade=t=in:d={a}", f"afade=t=out:st={dur - b}:d={b}"]
+    ffmpeg(*source, "-map", pick, "-af", ",".join(chain), "-c:a", "pcm_s16le", "-ar", RATE, "-ac", "2",
+           "-y", f"{name}.wav", cwd=tmp)
+
+
+def sample(plan, frame):
+    return round(frame * RATE / plan["fps"])
+
+
+def pieces(plan, tmp, code):
+    """Schneidet Uebergaenge heraus und gibt die Teile in Reihenfolge zurueck."""
+    out, segs = [], plan["segments"]
+    rate = f"{plan['fps'].numerator}/{plan['fps'].denominator}"
+    for i, seg in enumerate(segs):
+        head, tail = seg["overlap"], segs[i + 1]["overlap"] if i + 1 < len(segs) else 0
+        name = f"s{i:04d}.mp4"
+        if head:
+            n = segs[i - 1]["frames"]
+            cut = "setpts=PTS-STARTPTS,settb=1/90000"
+            ffmpeg("-i", f"s{i - 1:04d}.mp4", "-i", name, "-filter_complex",
+                   f"[0:v]trim=start_frame={n - head},{cut},tpad=stop_mode=clone:stop=2,fps={rate}[a];"
+                   f"[1:v]trim=end_frame={head},{cut},tpad=stop_mode=clone:stop=2,fps={rate}[b];"
+                   f"[a][b]xfade=transition={seg['transition']['type']}:duration={f(head / float(plan['fps']))}"
+                   ":offset=0,setsar=1,format=yuv420p[v]", "-map", "[v]", "-frames:v", head, *code,
+                   f"t{i:04d}.mp4", cwd=tmp)
+            out.append(f"t{i:04d}.mp4")
+        middle = seg["frames"] - head - tail
+        if (head or tail) and middle > 0:
+            ffmpeg("-i", name, "-vf", f"trim=start_frame={head}:end_frame={seg['frames'] - tail},setpts=PTS-STARTPTS",
+                   "-frames:v", middle, *code, f"m{i:04d}.mp4", cwd=tmp)
+            out.append(f"m{i:04d}.mp4")
+        elif middle > 0:
+            out.append(name)
+    return out
+
+
+# ---------------------------------------------------------------- Ton
+
+def join_sound(plan, tmp):
+    """Haengt die Tonteile an, bei Uebergaengen weich ineinander."""
+    total = sample(plan, plan["frames"])
+    with wave.open(str(Path(tmp) / "ton.wav"), "wb") as out:
+        out.setparams((2, 2, RATE, 0, "NONE", ""))
+        rest = array.array("h")
+        segs, done = plan["segments"], 0
+        for i, seg in enumerate(segs):
+            with wave.open(str(Path(tmp) / f"s{i:04d}.wav"), "rb") as part:
+                data = array.array("h", part.readframes(part.getnframes()))
+            n = min(len(rest), len(data)) // 2
+            for k in range(n):
+                p = (k + 0.5) / n
+                a, b = math.cos(p * math.pi / 2), math.sin(p * math.pi / 2)
+                for c in (2 * k, 2 * k + 1):
+                    data[c] = max(-32768, min(32767, round(rest[c] * a + data[c] * b)))
+            keep = 0
+            if i + 1 < len(segs) and segs[i + 1]["overlap"]:
+                keep = sample(plan, seg["first"] + seg["frames"]) - sample(plan, segs[i + 1]["first"])
+            cut = len(data) - 2 * keep
+            out.writeframes(data[:cut].tobytes())
+            done += cut // 2
+            rest = data[cut:]
+        if done != total:
+            raise Fehler(f"Interner Fehler: Tonlaenge {done} statt {total}.")
+
+
+def mix_sound(plan, tmp):
+    sound, length = "ton.wav", plan["duration"]
+    save_as = ["-map", "[o]", "-c:a", "pcm_s16le", "-ar", RATE, "-y"]
+    for i, s in enumerate(plan["sounds"]):
+        long = s["end"] - s["at"]
+        chain = [f"aresample={RATE}", *atempo(s["speed"]), *([s["sound_chain"]] if s["sound_chain"] else []),
+                 "aformat=sample_fmts=fltp:channel_layouts=stereo", f"atrim=duration={f(long)}",
+                 f"volume={s['volume_db']}dB"]
+        if s["fade_in"]:
+            chain.append(f"afade=t=in:d={s['fade_in']}")
+        out = max(s["fade_out"], min(0.02, long / 4) if s["cut_off"] or "duration" in s else 0)
+        if out:
+            chain.append(f"afade=t=out:st={f(max(0, long - out))}:d={f(out)}")
+        chain += [f"adelay={round(s['at'] * 1000)}:all=1", "apad", f"atrim=duration={f(length)}"]
+        base = f"[1:a:{s['track']}]{','.join(chain)}"
+        if s.get("duck"):
+            mix = (f"{base},asplit[s][key];[0:a][key]sidechaincompress=threshold=0.02:ratio=8:attack=30"
+                   ":release=500[a];[a][s]")
+        else:
+            mix = f"{base}[s];[0:a][s]"
+        ffmpeg("-i", sound, "-ss", f"{s['start']:.3f}", "-i", s["file"], "-filter_complex",
+               f"{mix}amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0[o]",
+               *save_as, f"mix{i}.wav", cwd=tmp)
+        sound = f"mix{i}.wav"
+    if plan.get("music"):
+        m = plan["music"]
+        chain = [f"aresample={RATE}", "aformat=channel_layouts=stereo", f"volume={m['volume_db']}dB",
+                 f"atrim=duration={f(length)}"]
+        if m["fade_in"]:
+            chain.append(f"afade=t=in:d={m['fade_in']}")
+        if m["fade_out"]:
+            chain.append(f"afade=t=out:st={f(max(0, length - m['fade_out']))}:d={m['fade_out']}")
+        music = f"[1:a:0]{','.join(chain)}"
+        if m.get("duck", True):
+            mix = (f"[0:a]asplit[a][key];{music}[m];[m][key]sidechaincompress=threshold=0.03:ratio=6"
+                   ":attack=20:release=400[e];[a][e]")
+        else:
+            mix = f"{music}[e];[0:a][e]"
+        ffmpeg("-i", sound, "-stream_loop", "-1", "-ss", f"{m['start']:.3f}", "-i", m["file"], "-filter_complex",
+               f"{mix}amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0[o]",
+               *save_as, "musik.wav", cwd=tmp)
+        sound = "musik.wav"
+    return sound
+
+
+def measure(path, target, cwd=None):
+    _, err = ffmpeg("-i", path, "-vn", "-af", f"loudnorm=I={target}:TP=-1.5:LRA=11:print_format=json",
+                    "-f", "null", "-", cwd=cwd, log="info")
+    return json.loads(err[err.rindex("{"):err.rindex("}") + 1])
+
+
+# ---------------------------------------------------------------- Ebenen drauf
+
+def final_pass(plan, tmp, preset, crf, has_text):
+    w, h = plan["resolution"]
+    fps = plan["fps"]
+    rate = f"{fps.numerator}/{fps.denominator}"
+    luts = {}
+
+    def lut_name(path):
+        if path not in luts:
+            luts[path] = f"final-{len(luts)}.cube"
+            shutil.copyfile(path, Path(tmp) / luts[path])
+        return luts[path]
+
+    inputs, prepare, chain = [], [], "[0:v]setsar=1"
+    if plan["effects"]:
+        looks = [e for e in plan["effects"] if e["type"] != "shake"]
+        shakes = [e for e in plan["effects"] if e["type"] == "shake"]
+        if looks:
+            chain += "," + fx.effect_chain(looks, w, h, "z", lut_name)
+        if shakes:
+            keys = [{"t": 0, "zoom": 1, "x": .5, "y": .5, "rotate": 0, "ease": "snap"}]
+            chain += ",format=yuv444p," + fx.camera_filter(keys, shakes, fps, w, h) + ",format=yuv420p"
+    for n, o in enumerate(plan["overlays"]):
+        info, long = plan.info(o["file"]), o["end"] - o["at"]
+        if info["still"]:
+            inputs += ["-loop", "1", "-framerate", rate, "-t", f(long + 0.5), "-i", o["file"]]
+        else:
+            loop = ["-stream_loop", "-1"] if o.get("loop") else []
+            inputs += [*loop, "-ss", f(o["start"]), "-t", f(long + 0.5), "-i", o["file"]]
+        prep, put = fx.overlay_parts(o, n, info, (w, h), fps)
+        prepare.append(prep)
+        if put.startswith("["):
+            chain += f"[c{n}];[c{n}]{put}"
+        else:
+            chain += "," + put
+    if plan.get("progress_bar"):
+        bar = plan["progress_bar"]
+        bh = max(2, round(bar["height"] * h) // 2 * 2)
+        prepare.append(f"color=0x{bar['color'][1:]}:s={w}x{bh}:r={rate}[bar]")
+        chain += (f"[cb];[cb][bar]overlay=x='-W+W*t/{f(plan['duration'])}'"
+                  f":y={0 if bar['position'] == 'top' else h - bh}:shortest=1")
+    if has_text:
+        chain += ",ass=alles.ass"
+    graph = ";".join([*prepare, chain + ",setsar=1,format=yuv420p[v]"])
+    (Path(tmp) / "filter.txt").write_text(graph, encoding="utf-8")
+    if plan["codec"] == "h265":
+        code = ["-r", rate, "-c:v", "libx265", "-preset", preset, "-crf", str(crf + 4), "-tag:v", "hvc1",
+                "-x265-params", "log-level=error", "-an", "-y"]
+    else:
+        code = encoder(plan, preset, crf, joinable=False)
+    ffmpeg("-i", "bild.mp4", *inputs, "-filter_complex_script", "filter.txt", "-map", "[v]",
+           "-frames:v", plan["frames"], *code, "bild2.mp4", cwd=tmp)
+    return "bild2.mp4"
+
+
+def build(path, preview=False, replace=False):
+    plan = read_plan(path, preview)
+    out = plan["output"]
+    if preview:
+        out = out.with_name(out.stem + "-vorschau.mp4")
+    elif out.exists() and not replace:
+        raise Fehler(f"{out} gibt es schon. Mit --ersetzen ueberschreiben.")
+    words = plan_words(plan)
+    if plan.get("captions") and not words:
+        raise Fehler("captions ist an, aber es gibt keinen erkannten Text fuer diese Stellen.")
+    preset, crf = ("ultrafast", 27) if preview else ("medium", plan["quality"])
+    out.parent.mkdir(parents=True, exist_ok=True)
+    total = len(plan["segments"])
+    with tempfile.TemporaryDirectory(prefix="schnitt-", dir=out.parent) as tmp:
+        has_text = make_ass(plan, words, Path(tmp) / "alles.ass")
+        layered = bool(has_text or plan["overlays"] or plan["effects"] or plan.get("progress_bar")
+                       or plan["codec"] == "h265")
+        code = encoder(plan, "veryfast" if layered and not preview else preset,
+                       max(10, crf - 5) if layered and not preview else crf)
+        for i, seg in enumerate(plan["segments"]):
+            render_segment(plan, seg, i, tmp, code)
+            print(f"Abschnitt {i + 1} von {total} fertig", file=sys.stderr, flush=True)
+        (Path(tmp) / "liste.txt").write_text(
+            "".join(f"file '{p}'\n" for p in pieces(plan, tmp, code)), encoding="utf-8")
+        ffmpeg("-f", "concat", "-safe", "0", "-i", "liste.txt", "-map", "0:v", "-c", "copy",
+               "-video_track_timescale", "90000", "-y", "bild.mp4", cwd=tmp)
+        join_sound(plan, tmp)
+        sound = mix_sound(plan, tmp)
+        picture = "bild.mp4"
+        if layered:
+            print("Ebenen, Texte und Effekte werden aufgelegt", file=sys.stderr, flush=True)
+            picture = final_pass(plan, tmp, preset, crf, has_text)
+        got, chain = measure(sound, plan["loudness"], tmp), "anull"
+        if got["input_i"] != "-inf" and float(got["input_i"]) > -69:
+            chain = (f"loudnorm=I={plan['loudness']}:TP=-1.5:LRA=11:linear=true:measured_I={got['input_i']}"
+                     f":measured_TP={got['input_tp']}:measured_LRA={got['input_lra']}"
+                     f":measured_thresh={got['input_thresh']}:offset={got['target_offset']},aresample={RATE}")
+        ffmpeg("-i", picture, "-i", sound, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", chain,
+               "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-movflags", "+faststart", "-y", "fertig.mp4", cwd=tmp)
+        os.replace(Path(tmp) / "fertig.mp4", out)
+    return report(plan, out, words, preview)
+
+
+def report(plan, out, words, preview):
+    length = plan["duration"]
+    result = {"video": str(out), "length": clock(length), "segments": len(plan["segments"])}
+    if not preview and write_srt(plan, words, out.with_suffix(".srt")):
+        result["subtitles"] = str(out.with_suffix(".srt"))
+    if plan["format"] == "short" and length > 180:
+        result["warning"] = "Laenger als 3 Minuten, das ist fuer YouTube Shorts zu lang."
+    late = [Path(s["file"]).name for s in plan["sounds"] if s["cut_off"]]
+    if late:
+        result["cut_off"] = "Am Videoende abgeschnitten: " + ", ".join(late)
+    if plan["chapters"] and not preview:
+        ch = plan["chapters"]
+        result["chapters"] = [(f"{int(t) // 3600}:{int(t) // 60 % 60:02d}:{int(t) % 60:02d} {n}" if length >= 3600
+                               else f"{int(t) // 60}:{int(t) % 60:02d} {n}") for t, n in ch]
+        ends = [c[0] for c in ch[1:]] + [length]
+        if ch[0][0] > 0 or len(ch) < 3 or min(b - a[0] for a, b in zip(ch, ends)) < 10:
+            result["chapters_warning"] = ("YouTube braucht mindestens 3 Kapitel, das erste bei 0:00, "
+                                          "jedes mindestens 10 Sekunden lang.")
+    if plan["hdr"]:
+        result["hdr"] = "Das Original ist HDR und wurde umgerechnet. Farben bitte ansehen."
+    return result

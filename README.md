@@ -1,0 +1,61 @@
+# Videoschnitt
+
+Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus werden soll. Claude sieht sich das Material an, schneidet es mit FFmpeg auf deinem Rechner und kontrolliert das Ergebnis.
+
+## Was es kann
+
+- Langvideos, hochkante Shorts und quadratische Videos
+- Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
+- Zoom-Fahrten auf Facecam oder Details, Wackeln, Drehen, Zeitlupe, Zeitraffer, Standbild, rückwärts
+- 24 Bildeffekte, 36 Übergänge, Farb-Looks, Bereiche verdecken
+- Bild-im-Bild, Greenscreen, Fotos, Texte mit Animation, Pfeile, Kreise, Zähler, Fortschrittsbalken
+- Untertitel mit Wortzeiten, dazu eine `.srt`-Datei und Kapitel für YouTube
+- Soundeffekte, Sprecherstimmen, Musik, Ton-Effekte, gleichmäßige Lautstärke
+- Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
+- Schnitte als XML für Premiere und DaVinci Resolve
+
+Nicht möglich: Personen ohne Greenscreen freistellen, Objekte automatisch verfolgen, 3D-Animation.
+
+## Installieren
+
+In Claude Code nacheinander eingeben:
+
+```
+/plugin marketplace add EinfachGame/videoschnitt
+/plugin install videoschnitt@einfachgame
+```
+
+Claude Code neu starten, dann:
+
+```
+/videoschnitt:einrichten
+```
+
+Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Für ElevenLabs `/mcp` öffnen und beim Eintrag `elevenlabs` anmelden.
+
+## Benutzen
+
+```
+/videoschnitt:shorts C:\Videos\aufnahme.mp4 3
+/videoschnitt:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
+/videoschnitt:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
+/videoschnitt:elevenlabs Soundeffekt bei jedem Zoom
+/videoschnitt:stil Zooms nur auf Reaktionen
+```
+
+Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKILL.md` und lässt sich dort ändern.
+
+## Gut zu wissen
+
+- Originalvideos werden nie verändert. Arbeitsdateien liegen im Ordner `schnitt` neben dem Video.
+- Viele Effekte in Full HD mit 60 Bildern brauchen auf langsamen Rechnern deutlich länger, als das Video dauert. Dafür gibt es die Vorschau.
+- Der Schnitt läuft auf deinem Rechner. Einzelbilder und erkannter Text gehen an Claude, damit es entscheiden kann. An ElevenLabs geht nur, was du dort erzeugen oder erkennen lässt.
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `skills/` | Anleitungen für Claude |
+| `referenz/` | alle Angaben für Schnittplan und Effekte |
+| `scripts/` | das Schnittprogramm in Python |
+| `.mcp.json` | Zugang zu ElevenLabs |

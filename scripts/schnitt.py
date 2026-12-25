@@ -1,0 +1,657 @@
+#!/usr/bin/env python3
+"""Videoschnitt-Werkzeug: analysieren, Text erkennen, schneiden, pruefen.
+
+Braucht nur Python 3.9+ und FFmpeg. Spracherkennung (faster-whisper) ist
+optional und liegt in einer eigenen Umgebung unter ~/.videoschnitt.
+Originalvideos werden nur gelesen, nie veraendert.
+"""
+import argparse
+import array
+import difflib
+import json
+import math
+import operator
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
+                   show, tool, workdir)
+from bauen import build, measure, read_plan  # noqa: E402
+from uebergabe import write_xml  # noqa: E402
+
+
+# ---------------------------------------------------------------- Analyse
+
+def levels(source, track, step=0.1):
+    """Lautstaerke in dB pro 0,1 Sekunde."""
+    rate = 8000
+    size = int(rate * step)
+    cmd = [tool("ffmpeg"), "-v", "error", "-nostdin", "-i", str(source), "-map",
+           f"0:a:{track}", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"]
+    out = []
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
+        while True:
+            raw = p.stdout.read(size * 2)
+            if len(raw) < size * 2:
+                break
+            a = array.array("h", raw)
+            if sys.byteorder == "big":
+                a.byteswap()
+            power = sum(map(operator.mul, a, a)) / size
+            out.append(max(-70.0, 10 * math.log10(max(power, 1e-3) / 32768 ** 2)))
+    if p.returncode:
+        raise Fehler("Die Tonspur konnte nicht gelesen werden.")
+    return out
+
+
+def quiet_parts(db, step=0.1, shortest=0.7):
+    if not db:
+        return []
+    ordered = sorted(db)
+    loud = ordered[int(len(ordered) * 0.9)]
+    limit = max(-60.0, loud - 28)
+    parts, start = [], None
+    for i, value in enumerate(db + [0.0]):
+        if value < limit:
+            start = i if start is None else start
+        elif start is not None:
+            if (i - start) * step >= shortest:
+                parts.append([round(start * step, 2), round(i * step, 2)])
+            start = None
+    return parts
+
+
+def loud_moments(db, step=0.1, count=25, distance=15):
+    """Sekunden, die deutlich lauter sind als die Minute davor und danach."""
+    n = int(1 / step)
+    sec = [max(db[i:i + n]) for i in range(0, len(db), n)]
+    scored = []
+    for i, value in enumerate(sec):
+        around = sorted(sec[max(0, i - 45):i + 46])
+        scored.append((value - around[len(around) // 2], i))
+    chosen = []
+    for score, i in sorted(scored, reverse=True):
+        if score < 4 or len(chosen) == count:
+            break
+        if all(abs(i - c["t"]) >= distance for c in chosen):
+            chosen.append({"t": i, "time": clock(i), "louder_db": round(score, 1)})
+    return sorted(chosen, key=lambda c: c["t"])
+
+
+def cmd_analyse(a):
+    info = probe(a.video)
+    if a.track and a.track >= info["audio_tracks"]:
+        raise Fehler(f"Tonspur {a.track} gibt es nicht (vorhanden: {info['audio_tracks']}).")
+    work = workdir(a.video)
+    if info["audio_tracks"]:
+        db = levels(a.video, a.track)
+        info["pauses"] = quiet_parts(db)
+        info["loud_moments"] = loud_moments(db)
+    else:
+        info["pauses"], info["loud_moments"] = [], []
+    info["track"] = a.track
+    save(work / "analyse.json", info)
+    brief = dict(info)
+    brief["pauses"] = f"{len(info['pauses'])} Pausen, zusammen " \
+                      f"{sum(e - s for s, e in info['pauses']):.0f} s"
+    brief["work_folder"] = str(work)
+    show(brief)
+
+
+def make_sheet(source, times, target, columns=4, width=320):
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        kept = []
+        for t in times:
+            name = f"{len(kept):03d}.jpg"
+            ffmpeg("-ss", f"{t:.3f}", "-i", Path(source).resolve(), "-frames:v", "1", "-vf",
+                   f"scale={width}:{width}:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                   "-pix_fmt", "yuvj420p", "-q:v", "4", "-y", name, cwd=tmp)
+            if (Path(tmp) / name).is_file():
+                kept.append(t)
+        if not kept:
+            raise Fehler("An diesen Stellen gibt es kein Bild.")
+        rows = math.ceil(len(kept) / columns)
+        ffmpeg("-i", "%03d.jpg", "-vf", f"tile={columns}x{rows}:padding=6:color=white",
+               "-frames:v", "1", "-update", "1", "-q:v", "4", "-y", target.resolve(), cwd=tmp)
+    return [f"Reihe {i // columns + 1}, Bild {i % columns + 1}: {clock(t)}"
+            for i, t in enumerate(kept)]
+
+
+def cmd_schneiden(a):
+    show(build(a.plan, a.vorschau, a.ersetzen))
+
+
+def cmd_bilder(a):
+    info = probe(a.video)
+    if a.at:
+        times = [seconds(t) for t in a.at]
+    else:
+        start = seconds(a.von)
+        end = min(seconds(a.bis) if a.bis else info["duration"], info["duration"])
+        if end <= start:
+            raise Fehler("Das Ende muss nach dem Anfang liegen.")
+        times = [start + (end - start) * (i + 0.5) / a.anzahl for i in range(a.anzahl)]
+    bad = [clock(t) for t in times if t >= info["duration"]]
+    if bad:
+        raise Fehler(f"Diese Stellen liegen hinter dem Videoende: {', '.join(bad)}")
+    folder = workdir(a.video)
+    number = 1
+    while (folder / f"bilder-{number:02d}.jpg").exists():
+        number += 1
+    target = folder / f"bilder-{number:02d}.jpg"
+    show({"image": str(target), "frames": make_sheet(a.video, times, target)})
+
+
+def cmd_standbild(a):
+    info, t = probe(a.video), seconds(a.at)
+    if t >= info["duration"]:
+        raise Fehler("Diese Stelle liegt hinter dem Videoende.")
+    target = Path(a.ziel).resolve() if a.ziel else workdir(a.video) / f"standbild-{t:.1f}s.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg("-ss", f"{t:.3f}", "-i", Path(a.video).resolve(), "-frames:v", "1", "-update", "1",
+           "-y", target)
+    show({"image": str(target)})
+
+
+# ---------------------------------------------------------------- Sprache
+
+def venv_python():
+    sub = ("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")
+    return HOME / "venv" / sub[0] / sub[1]
+
+
+def speech_ready():
+    if not venv_python().is_file():
+        return False
+    return subprocess.run([str(venv_python()), "-c", "import faster_whisper"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+NEEDED = ("ass", "loudnorm", "boxblur", "tile", "perspective", "xfade", "overlay", "chromakey",
+          "sidechaincompress", "gblur", "pixelize", "alphamerge", "rubberband", "vidstabtransform",
+          "minterpolate", "zscale")
+
+
+def cmd_einrichten(a):
+    state = {"python": sys.version.split()[0]}
+    for name in ("ffmpeg", "ffprobe"):
+        state[name] = os.environ.get(name.upper()) or shutil.which(name) or "FEHLT"
+    if state["ffmpeg"] != "FEHLT":
+        out, _ = run([state["ffmpeg"], "-hide_banner", "-filters"])
+        filters = set(re.findall(r"^\s*\S+\s+(\w+)\s", out.decode("utf-8", "replace"), re.M))
+        out, _ = run([state["ffmpeg"], "-hide_banner", "-encoders"])
+        missing = [f for f in NEEDED if f not in filters]
+        if b"libx264" not in out:
+            missing.append("libx264")
+        state["ffmpeg_missing"] = missing
+    if a.sprache and not speech_ready():
+        HOME.mkdir(parents=True, exist_ok=True)
+        run([sys.executable, "-m", "venv", HOME / "venv"])
+        run([venv_python(), "-m", "pip", "install", "--quiet", "faster-whisper"])
+    state["speech"] = "bereit" if speech_ready() else "nicht installiert"
+    state["elevenlabs_api_key"] = "gesetzt" if os.environ.get("ELEVENLABS_API_KEY") else "nicht gesetzt"
+    state["style_file"] = str(HOME / "stil.md") + ("" if (HOME / "stil.md").is_file() else " (noch leer)")
+    state["ready"] = "FEHLT" not in state.values() and not state.get("ffmpeg_missing")
+    show(state)
+
+
+WHISPER = r"""
+import json, sys, wave
+import numpy
+from faster_whisper import WhisperModel
+wav, out, model, lang, gpu = sys.argv[1:6]
+m = WhisperModel(model, device="cuda" if gpu == "1" else "cpu",
+                 compute_type="float16" if gpu == "1" else "int8")
+with wave.open(wav) as f:
+    sound = numpy.frombuffer(f.readframes(f.getnframes()), numpy.int16).astype(numpy.float32) / 32768
+segs, info = m.transcribe(sound, language=lang or None, word_timestamps=True, vad_filter=True)
+words = []
+for s in segs:
+    for w in s.words or []:
+        if w.word.strip():
+            words.append({"w": w.word.strip(), "s": round(w.start, 3), "e": round(w.end, 3)})
+json.dump({"language": info.language, "words": words},
+          open(out, "w", encoding="utf-8"), ensure_ascii=False)
+"""
+
+
+def api_transcribe(audio, lang):
+    """ElevenLabs Speech to Text mit Wortzeiten. Schluessel nur aus der Umgebung."""
+    key = os.environ.get("ELEVENLABS_API_KEY")
+    if not key:
+        raise Fehler("ELEVENLABS_API_KEY ist nicht gesetzt. Schluessel nie in den Chat schreiben.")
+    fields = {"model_id": "scribe_v2", "timestamps_granularity": "word"}
+    if lang:
+        fields["language_code"] = lang
+    mark = uuid.uuid4().hex
+    body = b"".join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                    for k, v in fields.items())
+    body += (f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="ton.mp3"\r\n'
+             "Content-Type: audio/mpeg\r\n\r\n").encode() + Path(audio).read_bytes()
+    body += f"\r\n--{mark}--\r\n".encode()
+    request = urllib.request.Request("https://api.elevenlabs.io/v1/speech-to-text", data=body, headers={
+        "xi-api-key": key, "Content-Type": f"multipart/form-data; boundary={mark}"})
+    try:
+        with urllib.request.urlopen(request, timeout=1800) as answer:
+            return json.loads(answer.read())
+    except urllib.error.HTTPError as e:
+        raise Fehler(f"ElevenLabs meldet {e.code}: {e.read().decode('utf-8', 'replace')[:400]}") from None
+    except urllib.error.URLError as e:
+        raise Fehler(f"ElevenLabs ist nicht erreichbar: {e.reason}") from None
+
+
+def words_from_json(data):
+    if isinstance(data, dict) and isinstance(data.get("words"), list):
+        out = []
+        for w in data["words"]:
+            text, s, e = w.get("text", w.get("w")), w.get("start", w.get("s")), w.get("end", w.get("e"))
+            if w.get("type", "word") == "word" and text and text.strip() and s is not None and e is not None:
+                out.append({"w": text.strip(), "s": round(float(s), 3), "e": round(float(e), 3)})
+        if out:
+            return {"language": data.get("language_code", data.get("language", "?")), "words": out}
+    raise Fehler("In dieser Datei sind keine Woerter mit Zeiten.")
+
+
+def words_from_subtitles(text):
+    """SRT oder VTT: die Zeit einer Zeile wird nach Wortlaenge verteilt."""
+    out = []
+    stamp = r"((?:\d+:)?\d+:\d+[.,]\d+)"
+    for block in re.split(r"\n\s*\n", text.replace("\r", "").lstrip("\ufeff")):
+        m = re.search(stamp + r"\s*-->\s*" + stamp + r"[^\n]*\n(.+)", block, re.S)
+        if not m:
+            continue
+        s, e = (seconds(m.group(i).replace(",", ".")) for i in (1, 2))
+        parts = re.sub(r"<[^>]+>", "", m.group(3)).split()
+        whole = sum(len(x) + 1 for x in parts)
+        for x in parts:
+            long = (e - s) * (len(x) + 1) / whole
+            out.append({"w": x, "s": round(s, 3), "e": round(s + long, 3)})
+            s += long
+    if not out:
+        raise Fehler("In dieser Datei sind keine Untertitel mit Zeiten.")
+    return {"language": "?", "words": out}
+
+
+def sentences(words, gap=0.8, longest=14):
+    group = []
+    for w in words:
+        if group and (w["s"] - group[-1]["e"] > gap or len(group) >= longest
+                      or group[-1]["w"][-1] in ".!?"):
+            yield group
+            group = []
+        group.append(w)
+    if group:
+        yield group
+
+
+def export_audio(video, track, target, start=0.0, end=None):
+    """Ton auf genau derselben Zeitachse wie das Video."""
+    cut = ["-ss", f"{start:.3f}"] if start else []
+    if end is not None:
+        cut += ["-t", f"{end - start:.3f}"]
+    codec = ["-c:a", "pcm_s16le"] if Path(target).suffix.lower() == ".wav" else ["-b:a", "128k"]
+    ffmpeg(*cut, "-i", Path(video).resolve(), "-map", f"0:a:{track}", "-af",
+           "aresample=async=1:first_pts=0", "-ar", "44100", *codec, "-y", target)
+
+
+def cmd_ton(a):
+    info = probe(a.video)
+    if a.track >= info["audio_tracks"]:
+        raise Fehler("Dieses Video hat keine passende Tonspur.")
+    start = seconds(a.von)
+    end = min(seconds(a.bis), info["duration"]) if a.bis else None
+    if start >= (end or info["duration"]):
+        raise Fehler("Das Ende muss nach dem Anfang liegen.")
+    work = workdir(a.video)
+    work.mkdir(parents=True, exist_ok=True)
+    part = f"-{start:.0f}-{end or info['duration']:.0f}" if start or end else ""
+    target = work / f"ton{part}.{'wav' if a.wav else 'mp3'}"
+    export_audio(a.video, a.track, target, start, end)
+    show({"audio": str(target), "from": start, "size_mb": round(target.stat().st_size / 1e6, 1)})
+
+
+def cmd_laden(a):
+    host = urllib.parse.urlsplit(a.link)
+    name = host.hostname or ""
+    if host.scheme != "https" or not (name + ".").endswith(
+            (".elevenlabsusercontent.com.", ".elevenlabs.io.")) and name not in (
+            "elevenlabsusercontent.com", "elevenlabs.io"):
+        raise Fehler("Hier werden nur https-Links von ElevenLabs geladen.")
+    target = Path(a.ziel).resolve()
+    if target.exists():
+        raise Fehler(f"{target} gibt es schon. Bitte einen neuen Namen nehmen.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with urllib.request.urlopen(a.link, timeout=120) as answer:
+            target.write_bytes(answer.read())
+        info = probe(target)
+    except urllib.error.URLError as e:
+        raise Fehler(f"Laden ging nicht ({e}). Die Links gelten nur etwa zwei Stunden; "
+                     "die Erzeugung erneut abrufen, nicht neu erzeugen.") from None
+    except Fehler:
+        target.unlink(missing_ok=True)
+        raise Fehler("Unter dem Link lag keine Ton- oder Videodatei.") from None
+    show({"file": str(target), "seconds": round(info["duration"], 2),
+          "size_mb": round(target.stat().st_size / 1e6, 2)})
+
+
+def cmd_text(a):
+    info = probe(a.video)
+    if a.track >= info["audio_tracks"]:
+        raise Fehler("Dieses Video hat keine passende Tonspur.")
+    work = workdir(a.video)
+    target = work / "text.json"
+    if a.importieren:
+        path = Path(a.importieren)
+        if not path.is_file():
+            raise Fehler(f"Datei nicht gefunden: {path}")
+        data = (words_from_json(load(path)) if path.suffix.lower() == ".json" else
+                words_from_subtitles(path.read_text(encoding="utf-8-sig")))
+        if data["words"][-1]["e"] > info["duration"] + 2:
+            raise Fehler("Dieser Text ist laenger als das Video und gehoert wohl nicht dazu.")
+        save(target, data)
+    elif a.elevenlabs and (a.neu or not target.is_file()):
+        with tempfile.TemporaryDirectory() as tmp:
+            mp3 = Path(tmp) / "ton.mp3"
+            export_audio(a.video, a.track, mp3)
+            save(target, words_from_json(api_transcribe(mp3, a.lang)))
+    elif a.neu or not target.is_file():
+        if not speech_ready():
+            raise Fehler("Die Spracherkennung ist nicht installiert (einrichten --sprache).")
+        work.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            wav, out = Path(tmp) / "ton.wav", Path(tmp) / "text.json"
+            ffmpeg("-i", Path(a.video).resolve(), "-map", f"0:a:{a.track}", "-af",
+                   "aresample=async=1:first_pts=0", "-ac", "1", "-ar", "16000", wav)
+            run([venv_python(), "-c", WHISPER, wav, out, a.modell, a.lang or "",
+                 "1" if a.gpu else "0"])
+            save(target, load(out))
+    data = load(target)
+    lines = [f"[{g[0]['s']:.2f}-{g[-1]['e']:.2f}] " + " ".join(w["w"] for w in g)
+             for g in sentences(data["words"])]
+    (work / "text.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    show({"language": data["language"], "words": len(data["words"]),
+          "read_this": str(work / "text.txt"), "word_times": str(target)})
+
+
+def need_text(video):
+    path = workdir(video) / "text.json"
+    if not path.is_file():
+        raise Fehler("Dafuer muss zuerst der Text erkannt werden.")
+    return load(path)["words"]
+
+
+def plain(word):
+    return re.sub(r"\W+", "", word["w"].lower())
+
+
+def cmd_suche(a):
+    words = [(plain(w), w) for w in need_text(a.video)]
+    wanted = [x for x in (plain({"w": w}) for w in a.worte.split()) if x]
+    if not wanted:
+        raise Fehler("Bitte ein Wort oder einen Satzteil angeben.")
+    hits = []
+    for i in range(len(words) - len(wanted) + 1):
+        if all(difflib.SequenceMatcher(None, words[i + k][0], x).ratio() >= 0.8 for k, x in enumerate(wanted)):
+            part = words[max(0, i - 5):i + len(wanted) + 5]
+            hits.append({"start": words[i][1]["s"], "end": words[i + len(wanted) - 1][1]["e"],
+                         "context": " ".join(w["w"] for _, w in part)})
+    show({"found": len(hits), "hits": hits[:60]})
+
+
+def cmd_doppelt(a):
+    """Findet Saetze, die kurz danach noch einmal neu angesetzt wurden."""
+    lines = [g for g in sentences(need_text(a.video)) if len(g) >= 3]
+    out = []
+    for i, g in enumerate(lines):
+        one = [plain(w) for w in g]
+        for later in lines[i + 1:i + 4]:
+            two = [plain(w) for w in later]
+            if later[0]["s"] - g[-1]["e"] > 30:
+                break
+            same = difflib.SequenceMatcher(None, one, two[:len(one) + 2]).ratio()
+            if same >= 0.72:
+                out.append({"earlier": [g[0]["s"], g[-1]["e"]], "text": " ".join(w["w"] for w in g),
+                            "again_at": later[0]["s"], "again": " ".join(w["w"] for w in later)})
+                break
+    show({"repeated": len(out), "takes": out,
+          "hint": "Meist ist der spaetere Anlauf der gute. Vor dem Entfernen pruefen, ob es Absicht war."})
+
+
+def cmd_szenen(a):
+    _, err = ffmpeg("-i", Path(a.video).resolve(), "-an", "-vf",
+                    f"scale=320:-2,select='gt(scene,{a.schwelle})',showinfo", "-f", "null", "-", log="info")
+    times = [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", err)]
+    show({"cuts": len(times), "times": times[:500]})
+
+
+def cmd_xml(a):
+    plan = read_plan(a.plan)
+    target = plan["output"].with_suffix(".xml")
+    if target.exists() and not a.ersetzen:
+        raise Fehler(f"{target} gibt es schon. Mit --ersetzen ueberschreiben.")
+    show({"xml": str(target), "not_included": write_xml(plan, target) or "nichts, reine Schnitte"})
+
+
+# ---------------------------------------------------------------- Rohschnitt
+
+def cmd_rohschnitt(a):
+    info = probe(a.video)
+    work, end = workdir(a.video), info["duration"]
+    text = work / "text.json"
+    if a.nach == "sprache":
+        if not text.is_file():
+            raise Fehler("Dafuer muss zuerst der Text erkannt werden.")
+        keep = [[w["s"], w["e"]] for w in load(text)["words"]]
+    else:
+        if not (work / "analyse.json").is_file():
+            raise Fehler("Dafuer muss das Video zuerst analysiert werden.")
+        keep, last = [], 0.0
+        for s, e in load(work / "analyse.json")["pauses"]:
+            if s > last:
+                keep.append([last, s])
+            last = e
+        if last < end:
+            keep.append([last, end])
+    merged = []
+    for s, e in keep:
+        s, e = max(0.0, s - a.rand), min(end, e + a.rand)
+        if merged and s - merged[-1][1] < a.pause - 2 * a.rand:
+            merged[-1][1] = max(merged[-1][1], e)
+        elif e > s:
+            merged.append([s, e])
+    if not merged:
+        raise Fehler("Es bleibt nichts uebrig. Bitte von Hand schneiden.")
+    target = Path(a.plan) if a.plan else work / "plan-lang.json"
+    if target.exists() and not a.ersetzen:
+        raise Fehler(f"{target} gibt es schon. Mit --ersetzen ueberschreiben.")
+    source = Path(a.video).resolve()
+    save(target, {"format": "long", "output": str(source.with_name(source.stem + "-lang.mp4")),
+                  "captions": False,
+                  "segments": [{"source": str(source), "start": round(s, 2), "end": round(e, 2)}
+                               for s, e in merged]})
+    show({"plan": str(target), "segments": len(merged), "before": clock(end),
+          "after": clock(sum(e - s for s, e in merged))})
+
+
+# ---------------------------------------------------------------- Pruefen
+
+def cmd_pruefen(a):
+    plan = read_plan(a.plan)
+    video = plan["output"]
+    if not video.is_file():
+        raise Fehler("Das fertige Video gibt es noch nicht. Erst schneiden.")
+    info = probe(video)
+    problems = []
+    if [info["width"], info["height"]] != plan["resolution"]:
+        problems.append(f"Bildgroesse ist {info['width']}x{info['height']}")
+    if abs(info["video_duration"] - plan["duration"]) > 0.1:
+        problems.append(f"Laenge ist {info['video_duration']:.2f} s statt {plan['duration']:.2f} s")
+    out, _ = run([tool("ffprobe"), "-v", "error", "-select_streams", "a:0", "-show_entries",
+                  "stream=duration", "-of", "csv=p=0", video])
+    drift = float(out.decode().strip()) - info["video_duration"]
+    if abs(drift) > 0.1:
+        problems.append(f"Bild und Ton sind {abs(drift):.2f} s unterschiedlich lang")
+    _, err = ffmpeg("-i", video, "-vf", "blackdetect=d=0.4:pix_th=0.08", "-an", "-f", "null", "-",
+                    log="info")
+    black = [[float(s), float(e)] for s, e in
+             re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)]
+    if black:
+        problems.append(f"{len(black)} schwarze Stellen: " + ", ".join(clock(b[0]) for b in black[:8]))
+    loud = measure(video, plan["loudness"])["input_i"]
+    if loud == "-inf" or float(loud) < -69:
+        problems.append("Der Ton ist stumm")
+    elif abs(float(loud) - plan["loudness"]) > 2:
+        problems.append(f"Lautheit ist {loud} statt {plan['loudness']} LUFS")
+    times = []
+    for seg in plan["segments"]:
+        times.append(seg["at"] + seg["length"] / 2)
+    if len(times) > a.anzahl:
+        times = [times[round(i * (len(times) - 1) / (a.anzahl - 1))] for i in range(a.anzahl)]
+    sheet = workdir(plan["segments"][0]["source"]) / f"pruefung-{video.stem}.jpg"
+    show({"problems": problems or "keine gefunden", "length": clock(info["video_duration"]),
+          "loudness_lufs": loud, "size_mb": round(video.stat().st_size / 1e6, 1),
+          "image": str(sheet), "frames": make_sheet(video, times, sheet)})
+
+
+def onsets(source, track=0, step=0.02):
+    """Staerke der Einsaetze: wie ploetzlich es lauter wird."""
+    db = levels(source, track, step)
+    return [max(0.0, b - a) for a, b in zip(db, db[2:])], step
+
+
+def cmd_takt(a):
+    rise, step = onsets(a.datei)
+    hits = []
+    for i in range(1, len(rise) - 1):
+        around = rise[max(0, i - 25):i + 26]
+        if rise[i] >= max(3.0, 2.0 * sum(around) / len(around)) and rise[i] == max(
+                rise[max(0, i - 5):i + 6]) and (not hits or i - hits[-1] > 6):
+            hits.append(i)
+    times = [round((i + 1) * step, 2) for i in hits]
+    result = {"hits": len(times), "times": times[:400]}
+    if len(times) > 8:
+        gaps = sorted(b - x for x, b in zip(times, times[1:]) if b - x < 2)
+        if gaps:
+            result["usual_gap_s"] = round(gaps[len(gaps) // 2], 2)
+    show(result)
+
+
+def cmd_sync(a):
+    """Versatz zweier Aufnahmen vom selben Moment ueber den Ton."""
+    one, step = onsets(a.video)
+    two, _ = onsets(a.zweites)
+    one, two = one[:int(600 / step)], two[:int(600 / step)]
+    most = int(a.max / step)
+
+    def score(lag):
+        x, y = (one[lag:], two) if lag >= 0 else (one, two[-lag:])
+        n = min(len(x), len(y))
+        if n < 5 / step:
+            return 0.0
+        x, y = x[:n], y[:n]
+        size = math.sqrt(sum(map(operator.mul, x, x)) * sum(map(operator.mul, y, y)))
+        return sum(map(operator.mul, x, y)) / size if size else 0.0
+
+    ranked = sorted(((score(lag), lag) for lag in range(-most, most + 1)), reverse=True)
+    best, lag = ranked[0]
+    other = next((s for s, other_lag in ranked if abs(other_lag - lag) > 10), 0.0)
+    show({"offset_s": round(lag * step, 2), "match": round(best, 2), "next_best": round(other, 2),
+          "sure": best > 0.3 and best > 1.3 * other,
+          "meaning": "Zeit im zweiten Video = Zeit im ersten minus offset_s"})
+
+
+# ---------------------------------------------------------------- Start
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, func, text, video=True):
+        s = sub.add_parser(name, help=text)
+        s.set_defaults(func=func)
+        if video:
+            s.add_argument("video")
+        return s
+
+    s = add("einrichten", cmd_einrichten, "Prueft die Werkzeuge", False)
+    s.add_argument("--sprache", action="store_true", help="installiert die Spracherkennung")
+    s = add("analyse", cmd_analyse, "Laenge, Pausen und laute Momente")
+    s.add_argument("--track", type=int, default=0)
+    s = add("bilder", cmd_bilder, "Uebersicht aus Einzelbildern")
+    s.add_argument("--von", default="0")
+    s.add_argument("--bis")
+    s.add_argument("--anzahl", type=int, default=12, choices=range(1, 25), metavar="1-24")
+    s.add_argument("--at", nargs="+", help="genaue Zeiten")
+    s = add("text", cmd_text, "Gesprochenes erkennen")
+    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--modell", default="small")
+    s.add_argument("--lang", help="z. B. de")
+    s.add_argument("--gpu", action="store_true")
+    s.add_argument("--neu", action="store_true")
+    s.add_argument("--elevenlabs", action="store_true", help="ueber ELEVENLABS_API_KEY, kostet Credits")
+    s.add_argument("--importieren", metavar="DATEI", help="JSON, SRT oder VTT uebernehmen")
+    s = add("ton", cmd_ton, "Ton als Datei speichern")
+    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--von", default="0")
+    s.add_argument("--bis")
+    s.add_argument("--wav", action="store_true")
+    s = add("suche", cmd_suche, "Wo wird etwas gesagt?")
+    s.add_argument("worte")
+    add("doppelt", cmd_doppelt, "Neu angesetzte Saetze finden")
+    s = add("szenen", cmd_szenen, "Szenenwechsel finden")
+    s.add_argument("--schwelle", type=float, default=0.35)
+    s = add("xml", cmd_xml, "Schnitt fuer Premiere oder DaVinci Resolve", False)
+    s.add_argument("plan")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("takt", cmd_takt, "Schlaege in Musik finden", False)
+    s.add_argument("datei")
+    s = add("sync", cmd_sync, "Zwei Aufnahmen zueinander ausrichten")
+    s.add_argument("zweites")
+    s.add_argument("--max", type=float, default=30, help="groesster Versatz in Sekunden")
+    s = add("standbild", cmd_standbild, "Ein Bild in voller Groesse")
+    s.add_argument("--at", required=True)
+    s.add_argument("--ziel")
+    s = add("laden", cmd_laden, "Datei von ElevenLabs speichern", False)
+    s.add_argument("link")
+    s.add_argument("ziel")
+    s = add("rohschnitt", cmd_rohschnitt, "Plan ohne lange Pausen")
+    s.add_argument("--nach", choices=("ton", "sprache"), default="ton")
+    s.add_argument("--pause", type=float, default=1.2)
+    s.add_argument("--rand", type=float, default=0.2)
+    s.add_argument("--plan")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("schneiden", cmd_schneiden, "Video nach Plan bauen", False)
+    s.add_argument("plan")
+    s.add_argument("--vorschau", action="store_true")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("pruefen", cmd_pruefen, "Fertiges Video pruefen", False)
+    s.add_argument("plan")
+    s.add_argument("--anzahl", type=int, default=12, choices=range(2, 25), metavar="2-24")
+    a = p.parse_args()
+    try:
+        a.func(a)
+    except Fehler as e:
+        print(f"FEHLER: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,120 @@
+"""Gemeinsame Helfer: FFmpeg starten, Zeiten, JSON, Videodaten."""
+import json
+import math
+import os
+import shutil
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+HOME = Path(os.environ.get("VIDEOSCHNITT_HOME", Path.home() / ".videoschnitt"))
+RATE = 48000
+
+
+class Fehler(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- Hilfen
+
+def tool(name):
+    path = os.environ.get(name.upper()) or shutil.which(name)
+    if not path:
+        raise Fehler(f"{name} fehlt. Bitte zuerst die Einrichtung ausfuehren.")
+    return path
+
+
+def run(cmd, cwd=None):
+    p = subprocess.run([str(c) for c in cmd], cwd=cwd, stdin=subprocess.DEVNULL,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = p.stderr.decode("utf-8", "replace")
+    if p.returncode:
+        raise Fehler(f"{Path(str(cmd[0])).name} ist fehlgeschlagen:\n{err.strip()[-1500:]}")
+    return p.stdout, err
+
+
+def ffmpeg(*args, cwd=None, log="error"):
+    return run([tool("ffmpeg"), "-hide_banner", "-nostats", "-loglevel", log, *args], cwd)
+
+
+def seconds(value):
+    """Nimmt 83.5, "83.5", "1:23.5" oder "1:02:03"."""
+    if isinstance(value, bool) or value is None:
+        raise Fehler(f"Ungueltige Zeit: {value!r}")
+    try:
+        total = 0.0
+        for part in str(value).split(":"):
+            total = total * 60 + float(part)
+    except ValueError:
+        raise Fehler(f"Ungueltige Zeit: {value!r}") from None
+    if not math.isfinite(total) or total < 0:
+        raise Fehler(f"Ungueltige Zeit: {value!r}")
+    return total
+
+
+def clock(t):
+    ms = round(t * 1000)
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    return (f"{h}:" if h else "") + f"{m:02d}:{ms // 1000:02d}.{ms % 1000 // 100}"
+
+
+def load(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        raise Fehler(f"Datei nicht gefunden: {path}") from None
+    except json.JSONDecodeError as e:
+        raise Fehler(f"{path} ist kein gueltiges JSON (Zeile {e.lineno}): {e.msg}") from None
+
+
+def save(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def show(data):
+    print(json.dumps(data, ensure_ascii=False, indent=1))
+
+
+def workdir(source):
+    source = Path(source).resolve()
+    return source.parent / "schnitt" / source.name
+
+
+def probe(source):
+    source = Path(source)
+    if not source.is_file():
+        raise Fehler(f"Video nicht gefunden: {source}")
+    out, _ = run([tool("ffprobe"), "-v", "error", "-show_format", "-show_streams",
+                  "-of", "json", source])
+    data = json.loads(out)
+    video = [s for s in data["streams"] if s["codec_type"] == "video"
+             and not s.get("disposition", {}).get("attached_pic")]
+    audio = [s for s in data["streams"] if s["codec_type"] == "audio"]
+    still = data["format"].get("format_name", "").endswith("_pipe") or \
+        data["format"].get("format_name") == "image2"
+    info = {"file": str(source.resolve()), "still": still,
+            "duration": 0.0 if still else float(data["format"].get("duration", 0)),
+            "audio_tracks": len(audio), "has_video": bool(video)}
+    if video:
+        v = video[0]
+        w, h = v["width"], v["height"]
+        turn = next((abs(int(d["rotation"])) for d in v.get("side_data_list", [])
+                     if "rotation" in d), 0)
+        if turn % 180 == 90:
+            w, h = h, w
+        fps = v.get("avg_frame_rate", "0/0")
+        fps = Fraction(fps) if not fps.endswith("/0") else Fraction(30)
+        info.update(width=w, height=h, fps=round(float(fps), 3), codec=v["codec_name"],
+                    interlaced=v.get("field_order") in ("tt", "bb", "tb", "bt"),
+                    hdr=v.get("color_transfer") in ("smpte2084", "arib-std-b67"))
+        info["video_duration"] = float(v.get("duration", info["duration"]))
+    return info
+
+
+def nice_fps(value):
+    known = [Fraction(24000, 1001), Fraction(24), Fraction(25), Fraction(30000, 1001),
+             Fraction(30), Fraction(50), Fraction(60000, 1001), Fraction(60)]
+    return min(known, key=lambda k: abs(float(k) - float(value)))
