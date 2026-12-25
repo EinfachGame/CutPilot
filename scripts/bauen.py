@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import effekte as fx
-from basis import (HOME, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph_option, load, nice_fps, probe, save,
+from basis import (HOME, OWN, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph_option, load, nice_fps, probe, save,
                    seconds, workdir)
 from effekte import f, number, only
 from klang import effect_file
@@ -1072,8 +1072,14 @@ def build_with(path, preview, replace, card):
             picture = final_pass(plan, tmp, preset, crf, has_text)
         chain = loudness_chain(sound, plan["loudness"], tmp)
         ffmpeg("-i", picture, "-i", sound, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", chain,
-               "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-movflags", "+faststart", "-y", "fertig.mp4", cwd=tmp)
-        os.replace(Path(tmp) / "fertig.mp4", out)
+               "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-movflags", "+faststart", "-metadata", f"comment={OWN}", "-y", "fertig.mp4", cwd=tmp)
+        try:
+            os.replace(Path(tmp) / "fertig.mp4", out)
+        except PermissionError:
+            spare = out.with_name(f"{out.stem}-neu{out.suffix}")
+            os.replace(Path(tmp) / "fertig.mp4", spare)
+            raise Fehler(f"{out.name} ist gerade in einem anderen Programm offen. Das neue Video liegt daneben als "
+                         f"{spare.name}.") from None
     return report(plan, out, words, preview)
 
 

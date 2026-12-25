@@ -27,7 +27,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `bilder VIDEO --von 1:00 --bis 2:00 --anzahl 12` | Übersichtsbild, danach mit Read ansehen; `--at` für genaue Zeiten |
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
-| `szenen VIDEO` | Szenenwechsel |
+| `szenen VIDEO` | Szenenwechsel und schwarze Stellen (in Spielen oft Tod, Neustart oder Laden) |
 | `rohschnitt VIDEO --nach sprache` | Plan ohne lange Pausen als Startpunkt |
 | `geraeusche VIDEO` | dein Gehör: Lachen, Schreie, Knalle, Musik, Husten mit Zeiten |
 | `regie VIDEO` | Regiebuch: Text, Geräusche, Lautstärke und Spielmomente auf einer Zeitachse |
@@ -62,7 +62,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 ## Ablauf
 
 1. **Verstehen.** Fehlt die Videodatei oder das Ziel, genau eine Frage stellen. Sonst sinnvoll annehmen und in einem Satz sagen. Hochkant bis 3 Minuten: weiter mit dem Skill `shorts`. Querformat: Skill `langvideo`. Stimme, Soundeffekte oder Musik erzeugen: Skill `elevenlabs`.
-2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente` und `anzeige`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente, Szenenwechsel und Anzeigen, die sich ändern (Platz, Leben, Punkte). Hat die Aufnahme gar keinen Ton, `bilder` über alles, dann dichter an den Wendepunkten.
+2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente` und `anzeige`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Zeigt das Spiel Tod oder Neustart ohne Text, `regie --szenen` nehmen: Schwarze Stellen verraten ihn. Bei Gameplay ohne Sprache führen laute Momente, Szenenwechsel und Anzeigen, die sich ändern (Platz, Leben, Punkte). Hat die Aufnahme gar keinen Ton, `bilder` über alles, dann dichter an den Wendepunkten.
 3. **Facecam suchen.** `facecam` ausführen und das Kontrollbild ansehen. `cam` ist der Bereich für `split` und `focus`. Stehen Seiten unter `guessed_edges`, dort genau hinsehen und korrigieren. Ein gefundenes Gesicht kann auch eine Spielfigur sein. Gibt es keine Facecam, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
 4. **Koordinaten messen.** Für jeden Kreis, Pfeil, `focus`, `hide`, `hud` und jede Spur zuerst `standbild --raster` ansehen und die Werte ablesen. Nach Augenmaß geschätzte Stellen sitzen fast immer daneben. Formen und Texte liegen im fertigen Bild: Bei Hochformat oder Zoom die Vorschau mit `--raster` messen, nicht das Original.
 5. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.

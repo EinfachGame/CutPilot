@@ -147,7 +147,7 @@ def read_events(job):
     import logging
     logging.disable(logging.WARNING)
     from rapidocr import RapidOCR
-    engine = RapidOCR(params={"Global.use_cls": False, "Det.limit_type": "max", "Det.limit_side_len": 640,
+    engine = RapidOCR(params={"Global.use_cls": False, "Det.limit_type": "max", "Det.limit_side_len": job["side"],
                               "Det.box_thresh": 0.6})
     words = [(kind, plain(p), p) for kind, phrases in job["words"].items() for p in phrases]
     hits, looked = [], 0

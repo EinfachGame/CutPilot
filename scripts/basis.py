@@ -5,6 +5,7 @@ import math
 import os
 import shutil
 import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from fractions import Fraction
@@ -37,6 +38,17 @@ def run(cmd, cwd=None):
 
 
 def ffmpeg(*args, cwd=None, log="error"):
+    args = list(args)
+    if "-filter_complex" in args and len(str(args[args.index("-filter_complex") + 1])) > 6000:
+        # Windows nimmt nur etwa 32000 Zeichen je Befehl, darum lange Filter ueber eine Datei
+        k = args.index("-filter_complex")
+        handle, name = tempfile.mkstemp(prefix="filter-", suffix=".txt")
+        with open(handle, "w", encoding="utf-8") as out:
+            out.write(args[k + 1])
+        try:
+            return ffmpeg(*args[:k], graph_option(), name, *args[k + 2:], cwd=cwd, log=log)
+        finally:
+            os.unlink(name)
     return run([tool("ffmpeg"), "-hide_banner", "-nostats", "-loglevel", log, *args], cwd)
 
 
@@ -114,6 +126,9 @@ def workdir(source):
     return source.parent / "schnitt" / source.name
 
 
+OWN = "geschnitten mit videoschnitt"
+
+
 def probe(source):
     source = Path(source)
     if not source.is_file():
@@ -130,7 +145,8 @@ def probe(source):
     audio = [s for s in data["streams"] if s["codec_type"] == "audio"]
     still = data["format"].get("format_name", "").endswith("_pipe") or \
         data["format"].get("format_name") == "image2"
-    info = {"file": str(source.resolve()), "still": still,
+    tags = {k.lower(): str(v) for k, v in (data["format"].get("tags") or {}).items()}
+    info = {"file": str(source.resolve()), "still": still, "own": tags.get("comment") == OWN,
             "duration": 0.0 if still else float(data["format"].get("duration", 0)),
             "audio_tracks": len(audio), "has_video": bool(video)}
     if video:

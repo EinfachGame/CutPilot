@@ -163,7 +163,7 @@ def hearing_test(plan, words, transcribe):
 
 # ------------------------------------------------------------ Regiebuch
 
-def script_book(video, cuts):
+def script_book(video, cuts, dark=()):
     """Alles Bekannte auf einer Zeitachse, damit einmal Lesen reicht."""
     work, info = workdir(video), probe(video)
     size = 10 if info["duration"] < 1800 else 20 if info["duration"] < 5400 else 30
@@ -201,10 +201,12 @@ def script_book(video, cuts):
         for name, got in load(work / "anzeigen.json").items():
             for c in got["changes"]:
                 put(c["t"], f"[{name} {c['from']} -> {c['to']}]")
+    for t, _ in [x for x in dark if x[0] > 0.3]:
+        put(t, "[SCHWARZ: Tod, Neustart oder Laden?]")
     for t in cuts:
         put(t, "[Bildwechsel]")
     lines = []
-    last = max(0, math.ceil(info["duration"] / size) - 1)
+    last = max(0, math.ceil((info["duration"] - 0.5) / size) - 1)
     for i in range(last + 1):
         if i in rows:
             parts = [f"{clock(t)} {what}" if n and t - items[0][0] > 1 else what

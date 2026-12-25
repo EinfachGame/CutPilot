@@ -490,13 +490,17 @@ def cmd_doppelt(a):
 
 def scene_cuts(video, limit):
     _, err = ffmpeg("-i", Path(video).resolve(), "-an", "-vf",
-                    f"scale=320:-2,select='gt(scene,{limit})',showinfo", "-f", "null", "-", log="info")
-    return [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", err)]
+                    f"scale=320:-2,blackdetect=d=0.05:pix_th=0.12:pic_th=0.97,select='gt(scene,{limit})',showinfo", "-f", "null", "-",
+                    log="info")
+    dark = [(round(float(a), 2), round(float(b), 2)) for a, b in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)]
+    cuts = [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", err)]
+    return [t for t in cuts if not any(a - 0.1 <= t <= b + 0.1 for a, b in dark)], dark
 
 
 def cmd_szenen(a):
-    times = scene_cuts(a.video, a.schwelle)
-    show({"cuts": len(times), "times": times[:500]})
+    times, dark = scene_cuts(a.video, a.schwelle)
+    show({"cuts": len(times), "times": times[:500], "black": dark[:200],
+          "hint": "Schwarze Stellen sind in Spielen oft Tod, Neustart oder Laden. Das Spannende liegt kurz davor."})
 
 
 def cmd_geraeusche(a):
@@ -504,8 +508,8 @@ def cmd_geraeusche(a):
 
 
 def cmd_regie(a):
-    cuts = scene_cuts(a.video, 0.35) if a.szenen else []
-    show(script_book(a.video, cuts))
+    cuts, dark = scene_cuts(a.video, 0.35) if a.szenen else ([], [])
+    show(script_book(a.video, cuts, dark))
 
 
 def transcribe_result(video, lang, model):
@@ -670,7 +674,9 @@ def cmd_momente(a):
         end = probe(a.video)["duration"] - 0.05
         make_sheet(a.video, [min(e["t"], end) for e in result["events"][:24]], target)
         result["image"] = str(target)
-    show(result)
+    lines = [f"{e['time']} {e['type']}: {e['read']}" for e in result["events"]]
+    show(result if len(lines) <= 20 else {**result, "events": lines[:60], "found": len(lines),
+                                          "more": "Alle stehen nach regie im Regiebuch."})
 
 
 def cmd_anzeige(a):
@@ -680,7 +686,9 @@ def cmd_anzeige(a):
         end = probe(a.video)["duration"] - 0.05
         make_sheet(a.video, [min(c["t"] + 0.2, end) for c in result["changes"][:24]], target)
         result["image"] = str(target)
-    show(result)
+    lines = [f"{c['time']}: {c['from']} -> {c['to']}" for c in result["changes"]]
+    show({**result, "changes": lines[:60], **({"more": f"{len(lines)} insgesamt, alle stehen nach regie im Regiebuch"}
+                                              if len(lines) > 60 else {})})
 
 
 def cmd_beliebt(a):
@@ -1011,6 +1019,12 @@ def main():
         a.func(a)
     except Fehler as e:
         print(f"FEHLER: {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Abgebrochen.", file=sys.stderr)
+        return 130
+    except PermissionError as e:
+        print(f"FEHLER: Kein Zugriff auf {e.filename}. Ist die Datei noch in einem anderen Programm offen?", file=sys.stderr)
         return 1
     return 0
 

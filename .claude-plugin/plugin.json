@@ -1,7 +1,7 @@
 {
   "name": "videoschnitt",
   "displayName": "Videoschnitt",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Schneidet Videodateien zu Langvideos und Shorts: Schnitte, Zoom-Fahrten, Effekte, Übergänge, Texte, Untertitel, Musik und ElevenLabs-Ton.",
   "author": { "name": "EinfachGame" },
   "keywords": ["video", "ffmpeg", "shorts", "youtube", "gaming", "elevenlabs"]

@@ -60,7 +60,7 @@ def parse_area(text):
 
 def find_events(video, python, game, words, pattern, area, step, need):
     info, job = basics(video)
-    step = step or max(1.0, info["duration"] / 700)
+    step = step or max(1.0, min(1.8, info["duration"] / 700), info["duration"] / 2000)
     job.update(area=parse_area(area), step=round(max(0.25, step), 3))
     if pattern:
         if not Path(pattern).is_file():
@@ -78,7 +78,8 @@ def find_events(video, python, game, words, pattern, area, step, need):
         if step > 1.2 and analysis.is_file():
             extra = [t for m in load(analysis)["loud_moments"] for t in (m["t"] + 0.5, m["t"] + 1.5)
                      if t < info["duration"]]
-        got = ask_core(python, "schrift", {**job, "words": wanted, "extra": extra})
+        got = ask_core(python, "schrift", {**job, "words": wanted, "extra": extra,
+                                             "side": 480 if info["duration"] / step > 900 else 640})
     hits = got["hits"]
     events = []
     for h in hits:
@@ -92,7 +93,10 @@ def find_events(video, python, game, words, pattern, area, step, need):
     result = {"events": events, "looked_every_s": round(step, 2), "pictures_checked": got["looked"]}
     if got.get("fixed"):
         result["ignored"] = f"Steht dauerhaft in der Anzeige, darum weggelassen: {', '.join(got['fixed'])}"
-    if step > 2.5:
+    if pattern and any(e["until"] - e["t"] > 12 for e in events):
+        result["hint"] = ("Der Ausschnitt steht teils lange im Bild, dort koennen mehrere Ereignisse zusammenfallen. "
+                          "Mit --bereich eingrenzen oder einen eindeutigeren Ausschnitt nehmen.")
+    if step > 2:
         result["hint"] = "Grob abgesucht. Kurze Einblendungen koennen fehlen, --schritt 1 sucht genauer."
     save(workdir(video) / "momente.json", result)
     return result
@@ -244,9 +248,13 @@ def watch(folder, script, order, once, everything, pause, lang):
                 sizes[p.name] = now
                 continue
             try:
-                probe(p)
+                own = probe(p)["own"]
             except Fehler:
                 continue  # Aufnahme laeuft noch
+            if own:
+                seen[p.name] = "eigenes Ergebnis"
+                save(memory, seen)
+                continue
             seen[p.name] = work_on(p, script, claude, order, lang)
             save(memory, seen)
         if once and not waiting:
@@ -256,7 +264,8 @@ def watch(folder, script, order, once, everything, pause, lang):
 
 def work_on(video, script, claude, order, lang):
     print(f"Neu: {video.name}", flush=True)
-    steps = [["analyse", video], ["text", video, *(["--lang", lang] if lang else [])]]
+    steps = [["analyse", video], ["text", video, *(["--lang", lang] if lang else [])], ["geraeusche", video],
+             ["momente", video], ["regie", video]]
     done = []
     for step in steps:
         p = subprocess.run([sys.executable, str(script), *map(str, step)], stdout=subprocess.DEVNULL,

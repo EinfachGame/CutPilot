@@ -6,6 +6,7 @@ Aufruf: python3 tests/test_alles.py
 import array
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,9 @@ def main(box):
         "box": "#C8102E", "animation": "pop", "emphasis": ["Burg"]}))
     check("Leuchten behaelt die Farben", lambda: true_colors(box, render))
     check("Kasten waechst mittig mit", lambda: centered(box, render))
+    check("Sehr lange Kamerafahrt (Windows-Grenze)", lambda: long_camera(render, clip))
+    check("Ueberwachung ueberspringt eigene Videos", lambda: watched(box, video))
+    check("Schwarze Stellen", lambda: black_spots(box))
     check("Messraster", lambda: Path(cli("standbild", video, "--at", 2, "--raster", "--bereich", ".5,.5,.3,.3")["image"]).is_file())
     check("Lautheit trotz grosser Unterschiede", lambda: loud_enough(box, render))
     if (HOME / "venv").is_dir():
@@ -154,6 +158,45 @@ def main(box):
     check("Bild und Ton bleiben gleich", lambda: in_sync(box))
 
 
+def long_camera(render, clip):
+    """Kein Befehl darf laenger werden, als Windows erlaubt."""
+    longest, real = [0], subprocess.run
+    plan = clip(0, 9.5, camera=[{"t": i * .15, "zoom": 1.2 + .3 * (i % 2), "x": .4 + .003 * i} for i in range(60)])
+
+    def spy(cmd, *a, **k):
+        longest[0] = max(longest[0], len(" ".join(map(str, cmd))) if isinstance(cmd, list) else 0)
+        return real(cmd, *a, **k)
+    good = render("fahrten", [plan])
+    if good is not True:
+        return good
+    subprocess.run = spy
+    try:
+        (Path(plan["source"]).parent / "fahrten2.json").write_text(json.dumps({
+            "format": "long", "resolution": [320, 180], "output": "fahrten2.mp4", "segments": [{**plan, "end": 9.4}]}), encoding="utf-8")
+        bauen.build(Path(plan["source"]).parent / "fahrten2.json")
+    finally:
+        subprocess.run = real
+    return 0 < longest[0] < 30000 or f"laengster Befehl: {longest[0]} Zeichen"
+
+
+def watched(box, video):
+    folder = box / "Neue Aufnahmen"
+    folder.mkdir()
+    shutil.copyfile(box / "kasten.mp4", folder / "Bester Clip.mp4")
+    ff("-i", video, "-t", "3", "-c", "copy", folder / "Aufnahme.mp4")
+    subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "schnitt.py"), "wache", str(folder), "--alle", "--einmal",
+                    "--pause", "0.2"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=200)
+    got = json.loads((folder / "schnitt" / "gesehen.json").read_text(encoding="utf-8"))
+    return got["Bester Clip.mp4"] == "eigenes Ergebnis" and got["Aufnahme.mp4"].startswith("vorbereitet") or str(got)
+
+
+def black_spots(box):
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=6", "-vf", "drawbox=c=black:t=fill:enable='between(t,3,3.3)'",
+       "-c:v", "libx264", "-preset", "ultrafast", box / "tod.mp4")
+    got = cli("szenen", box / "tod.mp4")["black"]
+    return len(got) == 1 and abs(got[0][0] - 3) < .1 or str(got)
+
+
 def loud_enough(box, render):
     """Leise Stelle, dann harte Schlaege: genau hier regelt loudnorm sonst falsch."""
     ff("-f", "lavfi", "-i", "aevalsrc='if(lt(t,10),0.05,0.9*exp(-30*mod(t,0.5)))*sin(2*PI*200*t)':d=20", box / "hart.wav")
@@ -167,7 +210,7 @@ def number_read(box):
        "drawbox=x=30:y=300:w=80:h=40:c=black@0.5:t=fill,drawtext=text='%{eif\\:20-floor(t/4)*3\\:d}':fontsize=32:fontcolor=white:borderw=3:x=40:y=306",
        "-c:v", "libx264", "-preset", "ultrafast", box / "leben.mp4")
     got = cli("anzeige", box / "leben.mp4", "--bereich", ".05,.83,.11,.12", "--name", "Leben")
-    return [(c["from"], c["to"]) for c in got["changes"]] == [(20, 17), (17, 14)] or str(got["changes"])
+    return [c.split(": ")[1] for c in got["changes"]] == ["20 -> 17", "17 -> 14"] or str(got["changes"])
 
 
 def followed(box):
