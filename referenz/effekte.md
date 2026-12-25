@@ -108,7 +108,7 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 ```
 
 - `size` im Verhältnis zur Bildhöhe, `font`, `color`, `outline`, `outline_width`, `box` (Farbe des Kastens), `layer` (höher liegt vorn).
-- `animation`: `none`, `fade`, `pop`, `slide_left/right/up/down`, `typewriter`.
+- `animation`: `none`, `fade`, `pop`, `slide_left/right/up/down`, `typewriter`, `stamp` (knallt herein), `blur_in` (wird scharf), `wipe` (fährt auf). `glow` 0 bis 1 lässt den Rand leuchten.
 - Zähler: `"text": "Noch # Herzen", "count": [10, 0]`.
 - Formen: `"shape": "arrow"`, `"circle"` oder `"rect"` mit `w`, `h`, `color`, `line`, `filled`, `rotate`. Der Pfeil zeigt ohne Drehung nach rechts, `rotate` dreht im Uhrzeigersinn.
 - Die Schrift muss auf dem Rechner installiert sein, sonst wird eine andere genommen. Farbige Emojis gehen nicht, dafür ein Bild als Ebene nehmen.

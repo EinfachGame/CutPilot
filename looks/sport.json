@@ -1,0 +1,9 @@
+{
+  "beschreibung": "Schnell und klar wie eine Rennübertragung",
+  "caption_style": { "color": "#FFFFFF", "box": "#C8102E", "uppercase": true, "highlight": null },
+  "text_style": { "color": "#FFFFFF", "box": "#C8102E", "animation": "wipe", "size": 0.085 },
+  "effects": [{ "type": "color", "contrast": 1.08, "saturation": 1.12 }, { "type": "sharpen", "strength": 0.25 }],
+  "music_volume_db": -20,
+  "moment": { "zoom": 1.8, "shake": 0.35, "flash": 0, "sounds": true },
+  "outro": { "background": "#101820", "color": "#FFFFFF" }
+}

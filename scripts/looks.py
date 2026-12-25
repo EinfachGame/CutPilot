@@ -75,6 +75,11 @@ def expand(raw):
     for n, seg in enumerate(raw["segments"], 1):
         if not isinstance(seg, dict) or "moments" not in seg:
             continue
+        if not isinstance(seg["moments"], list):
+            raise Fehler(f"Abschnitt {n}: moments ist eine Liste.")
+        if not seg["moments"]:
+            seg.pop("moments")
+            continue
         if "camera" in seg:
             raise Fehler(f"Abschnitt {n}: entweder camera oder moments benutzen.")
         for i, m in enumerate(seg.pop("moments"), 1):

@@ -243,6 +243,29 @@ def match_events(job):
 
 # ------------------------------------------------------------ Verfolgen
 
+def patch_of(img, box):
+    x, y, w, h = (int(v) for v in box)
+    part = img[max(0, y):y + h, max(0, x):x + w]
+    return part.copy() if min(part.shape[:2]) >= 6 else None
+
+
+def find_again(img, box, patches):
+    """Sucht das Objekt rund um die letzte sichere Stelle anhand frueherer Ausschnitte."""
+    x, y, w, h = box
+    x0, y0 = max(0, int(x - 1.2 * w)), max(0, int(y - 1.2 * h))
+    room = img[y0:int(y + 2.2 * h), x0:int(x + 2.2 * w)]
+    best = (0.0, None)
+    for patch in patches:
+        for scale in (0.75, 0.87, 1.0, 1.15, 1.33):
+            p = cv2.resize(patch, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            if p.shape[0] >= room.shape[0] or p.shape[1] >= room.shape[1] or min(p.shape[:2]) < 6:
+                continue
+            _, value, _, spot = cv2.minMaxLoc(cv2.matchTemplate(room, p, cv2.TM_CCOEFF_NORMED))
+            if value > best[0]:
+                best = (value, [x0 + spot[0], y0 + spot[1], p.shape[1], p.shape[0]])
+    return best
+
+
 def follow_object(job):
     width = 960
     h = round(width * job["height"] / job["width"] / 2) * 2
@@ -255,7 +278,8 @@ def follow_object(job):
     cmd = [job["ffmpeg"], "-v", "error", "-nostdin", "-ss", f"{job['start']:.3f}", "-t", f"{job['end'] - job['start']:.3f}",
            "-i", job["video"], "-an", "-vf", f"fps={job['rate']}:start_time=0,scale={width}:{h}", "-f", "rawvideo",
            "-pix_fmt", "bgr24", "-"]
-    points, lost, weak, before = [], None, 0, None
+    points, lost, weak, before, repaired = [], None, 0, None, 0
+    size_now, good, patches = None, list(box), []
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size) as p:
         i = 0
         while True:
@@ -274,9 +298,30 @@ def follow_object(job):
             if i == 0:
                 tracker.init(img, tuple(box))
                 sure = 1.0
+                patches = [p for p in [patch_of(img, box)] if p is not None]
+                size_now = np.array(box[2:], float)
             else:
                 ok, box = tracker.update(img)
                 sure = float(tracker.getTrackingScore()) if ok else 0.0
+                ratio = np.array(box[2:], float) / size_now
+                far = np.hypot(box[0] + box[2] / 2 - good[0] - good[2] / 2, box[1] + box[3] / 2 - good[1] - good[3] / 2)
+                # Objekte wachsen nicht schlagartig: dann hat sich der Kasten an etwas anderem festgehalten
+                if ratio.max() > 1.45 or ratio.min() < 0.6 or far > 1.5 * size_now.max() or sure < job["need"]:
+                    value, found = find_again(img, good, patches)
+                    if value > 0.6:
+                        box, sure = found, value
+                        tracker.init(img, tuple(box))
+                        repaired += 1
+                    else:
+                        box, sure = list(good), 0.0
+                else:
+                    size_now += 0.06 * (np.array(box[2:], float) - size_now)
+                    if sure > 0.55 and i % max(1, job["rate"] // 3) == 0:
+                        new = patch_of(img, box)
+                        if new is not None:
+                            patches = patches[:1] + patches[-3:][1 if len(patches) > 3 else 0:] + [new]
+            if sure >= job["need"]:
+                good = [int(v) for v in box]
             weak = weak + 1 if sure < job["need"] else 0
             if weak >= max(3, job["rate"] // 3):
                 lost = {"t": round(t - weak / job["rate"], 2), "why": "aus den Augen verloren"}
@@ -294,7 +339,7 @@ def follow_object(job):
     n = 3 if job["rate"] <= 12 else 5
     pad = np.pad(data[:, 1:5], ((n // 2, n // 2), (0, 0)), mode="edge")
     data[:, 1:5] = np.stack([np.convolve(pad[:, k], np.ones(n) / n, mode="valid") for k in range(4)], axis=1)
-    return {"points": [[round(float(v), 4) for v in row] for row in data], "lost": lost}
+    return {"points": [[round(float(v), 4) for v in row] for row in data], "lost": lost, "repaired": repaired}
 
 
 # ------------------------------------------------------------ Freistellen

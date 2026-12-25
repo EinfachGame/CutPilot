@@ -5,7 +5,7 @@ from basis import clock, load, workdir
 def critique(plan, words):
     short = plan["format"] in ("short", "portrait")
     w, h = plan["resolution"]
-    notes, cache = [], {}
+    notes, cache, soft = [], {}, []
 
     def note(kind, where, text):
         notes.append({"what": kind, "where": where, "tip": text})
@@ -38,7 +38,7 @@ def critique(plan, words):
             fit = min(w / info["width"], h / info["height"]) if seg["layout"] in ("fit", "blur") else \
                 max(w / info["width"], h / info["height"])
             if fit * zoom > 3.2:
-                note("unscharf", where, f"Das Bild wird {fit * zoom:.1f}-fach vergroessert. Weniger Zoom waere schaerfer.")
+                soft.append((fit * zoom, fit, i))
         # Lange ohne sichtbare Veraenderung
         if seg["kind"] == "video" and seg["speed"] <= 1.5:
             marks = [seg["at"]] + [k["t"] + seg["at"] for k in seg.get("camera") or []] + \
@@ -58,6 +58,12 @@ def critique(plan, words):
                 if same > 0.5 and not (x.get("mute") or y.get("mute")):
                     note("doppelt", f"Abschnitt {a + 1} und {b + 1}",
                          f"{same:.1f} s kommen zweimal vor. Ok bei Vorgriff oder Wiederholung.")
+    if soft:
+        worst, fit, i = max(soft)
+        many = f"Abschnitt {i}" if len(soft) == 1 else f"{len(soft)} Abschnitte, am staerksten {i}"
+        note("unscharf", many, f"Das Bild wird bis {worst:.1f}-fach vergroessert. " +
+             ("Die Aufnahme ist dafuer klein: layout blur/split nutzen oder kuenftig hoeher aufnehmen." if fit > 3.2
+              else "Weniger Zoom waere schaerfer."))
     captions = plan.get("captions")
     for i, t in enumerate(plan["texts"], 1):
         if "shape" in t:

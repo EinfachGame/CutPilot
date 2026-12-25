@@ -26,7 +26,7 @@ Eine JSON-Datei. Pfade gelten ab dem Ordner des Plans, sicherer sind ganze Pfade
 | `caption_style` | `font`, `size`, `color`, `outline`, `box`, `highlight` (Farbe fürs gesprochene Wort), `uppercase`, `words`, `bottom` (Abstand von unten), `animation` (`none`, `pop`, `build`: Wörter erscheinen beim Sprechen), `emphasis` (Liste wichtiger Wörter), `emphasis_color`, `emphasis_scale`, `emphasis_numbers`, `stack` (untereinander) |
 | `replace` | falsch erkannte Wörter: `{"Mindcraft": "Minecraft"}` |
 | `loudness` | Lautheit, Standard -14 |
-| `look` | fertiger Stil: `ruhig`, `gaming`, `kino`, `retro` oder eigener. Eigene Angaben im Plan gehen vor |
+| `look` | fertiger Stil: `ruhig`, `gaming`, `kino`, `retro`, `neon`, `sport` oder eigener. Eigene Angaben im Plan gehen vor |
 | `jump_zoom` | 1.05 bis 1.15: jeder zweite Schnitt in derselben Aufnahme etwas größer |
 | `outro` | Abspann: Text oder `{"text":"Bis morgen!","duration":8,"background":"#101418"}` |
 | `music`, `sounds`, `overlays`, `texts`, `effects`, `progress_bar` | siehe `effekte.md` |

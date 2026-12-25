@@ -450,7 +450,11 @@ def groups(words, most):
         yield group
 
 
-def caption_events(plan, words, st):
+def caption_events(plan, words, st, size):
+    def grow(percent):
+        # libass verzieht Kaesten beim Skalieren, ueber die Schriftgroesse nicht
+        return f"\\fs{size * percent / 100:g}" if st["box"] else f"\\fscx{percent}\\fscy{percent}"
+
     out, all_groups = [], list(groups(words, int(number(st["words"], "caption_style.words", 1, 20))))
     main = fx.ass_color(st["color"], "caption_style.color")
     strong = fx.ass_color(st["emphasis_color"], "caption_style.emphasis_color")
@@ -463,15 +467,15 @@ def caption_events(plan, words, st):
         text = fx.ass_text(word["w"].upper() if st["uppercase"] else word["w"])
         bare = re.sub(r"\W+", "", word["w"].lower())
         heavy = bare in wanted or (st["emphasis_numbers"] and any(c.isdigit() for c in bare))
-        tags = ("\\alpha&HFF&" if hidden else "") + (f"\\fscx{big}\\fscy{big}\\1c{strong}&" if heavy else "")
+        tags = ("\\alpha&HFF&" if hidden else "") + (f"{grow(big)}\\1c{strong}&" if heavy else "")
         if active and lit and not heavy:
             tags += f"\\1c{lit}&"
         if not tags:
             return text
-        back = ("\\alpha&H00&" if hidden else "") + ("\\fscx100\\fscy100" if heavy else "") + f"\\1c{main}&"
+        back = ("\\alpha&H00&" if hidden else "") + (grow(100) if heavy else "") + f"\\1c{main}&"
         return f"{{{tags}}}{text}{{{back}}}"
 
-    pop = "{\\fscx80\\fscy80\\t(0,90,\\fscx106\\fscy106)\\t(90,150,\\fscx100\\fscy100)}"
+    pop = f"{{{grow(80)}\\t(0,90,{grow(106)})\\t(90,150,{grow(100)})}}"
     for i, g in enumerate(all_groups):
         following = all_groups[i + 1][0]["s"] if i + 1 < len(all_groups) else plan["duration"]
         end = min(g[-1]["e"] + 0.25, max(following, g[0]["s"] + 0.05), plan["duration"])
@@ -506,7 +510,7 @@ def make_ass(plan, words, target):
         if seg.get("text"):
             events.append(fx.event(seg["at"], seg["at"] + seg["length"], "Titel", fx.ass_text(seg["text"]), 80))
     if plan.get("captions"):
-        events += caption_events(plan, words, st)
+        events += caption_events(plan, words, st, size)
     for i, t in enumerate(plan["texts"], 1):
         events += fx.text_events(t, w, h, f"Text {i}")
     if not events:
@@ -591,6 +595,7 @@ def picture_filter(plan, seg, tag, lut_name, stable):
         body = (f"{start},split[a][b];[a]crop=iw*{c[2]}:ih*{c[3]}:iw*{c[0]}:ih*{c[1]},{fill(w, top, 0.5, 0.5)}[cam];"
                 f"[b]{zoom}{fill(w, h - top, cx, cy)}[game];[cam][game]vstack")
     body += ",setsar=1,format=yuv420p"
+    direct = plan.get("_direct")
     # hide zuerst, damit Verdecktes auch beim Zoomen verdeckt bleibt
     first = [e for e in seg["effects"] if e["type"] == "hide"]
     later = [e for e in seg["effects"] if e["type"] not in ("hide", "shake")]
@@ -606,6 +611,11 @@ def picture_filter(plan, seg, tag, lut_name, stable):
         body += f",fade=t=in:st=0:d={f(seg['fade_in'])}"
     if seg["fade_out"]:
         body += f",fade=t=out:st={f(seg['length'] - seg['fade_out'])}:d={f(seg['fade_out'])}"
+    if direct:
+        if plan["effects"]:
+            body += "," + fx.effect_chain(plan["effects"], w, h, f"{tag}z", lut_name)
+        if direct["lines"]:
+            body += f",setpts=PTS+{f(seg['at'])}/TB,ass=alles.ass,setpts=PTS-{f(seg['at'])}/TB"
     return body + ",setsar=1,format=yuv420p[v]"
 
 
@@ -888,7 +898,22 @@ def fingerprint(plan, seg, code):
     files = [seg["file"], seg["audio_file"], *(e["file"] for e in seg["effects"] if e["type"] == "lut")]
     state = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in files if p]
     engine = [Path(__file__).with_name(n).read_bytes() for n in ("bauen.py", "effekte.py", "basis.py")]
-    data = json.dumps([{k: str(v) for k, v in sorted(seg.items()) if k not in skip}, state, plan["resolution"],
+    extra = []
+    if plan.get("_direct"):
+        # nur die Schrift, die in diesem Abschnitt zu sehen ist, mit Zeiten ab dessen Anfang
+        def clock_s(text):
+            a, b, c = text.split(":")
+            return int(a) * 3600 + int(b) * 60 + float(c)
+        for line in plan["_direct"]["lines"]:
+            if line.startswith("Dialogue:"):
+                part = line.split(",", 3)
+                a, b = clock_s(part[1]) - seg["at"], clock_s(part[2]) - seg["at"]
+                if b > 0 and a < seg["length"]:
+                    extra.append([part[0], round(a * 20), round(b * 20), part[3]])
+            elif line.startswith("Style:"):
+                extra.append(line)
+        extra.append(str(plan["effects"]))
+    data = json.dumps([extra, {k: str(v) for k, v in sorted(seg.items()) if k not in skip}, state, plan["resolution"],
                        str(plan["fps"]), [str(c) for c in code]], sort_keys=True).encode()
     return hashlib.sha256(b"".join([*engine, data])).hexdigest()[:24]
 
@@ -942,6 +967,13 @@ def build_with(path, preview, replace, card):
         has_text = make_ass(plan, words, Path(tmp) / "alles.ass")
         layered = bool(has_text or plan["overlays"] or plan["effects"] or plan.get("progress_bar")
                        or plan["codec"] == "h265")
+        # Schrift und durchgehende Looks gehen direkt in die Abschnitte, dann wird nur einmal gerechnet
+        plan["_direct"] = None
+        if layered and not (plan["overlays"] or plan.get("progress_bar") or plan["codec"] == "h265"
+                            or any(s["overlap"] for s in plan["segments"])
+                            or any(not e["always"] or e["type"] == "shake" for e in plan["effects"])):
+            lines = (Path(tmp) / "alles.ass").read_text(encoding="utf-8").splitlines() if has_text else []
+            plan["_direct"], layered = {"lines": lines}, False
         code = encoder(plan, "veryfast" if layered and not preview else preset,
                        max(10, crf - 5) if layered and not preview else crf)
         store = Path(path).resolve().parent / "zwischenspeicher"

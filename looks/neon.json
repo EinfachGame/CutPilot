@@ -1,0 +1,9 @@
+{
+  "beschreibung": "Leuchtschrift in Pink und Türkis, kräftige Nachtfarben",
+  "caption_style": { "color": "#FFFFFF", "outline": "#C2187F", "highlight": "#4DF3FF", "uppercase": true, "animation": "pop", "emphasis_color": "#4DF3FF" },
+  "text_style": { "color": "#FFFFFF", "outline": "#E0218A", "outline_width": 0.007, "glow": 0.6, "animation": "blur_in", "size": 0.1 },
+  "effects": [{ "type": "color", "contrast": 1.1, "saturation": 1.25, "brightness": -0.02 }, { "type": "vignette", "strength": 0.3 }],
+  "music_volume_db": -20,
+  "moment": { "zoom": 2, "shake": 0.3, "flash": 0.5, "sounds": true },
+  "outro": { "background": "#120818", "color": "#4DF3FF" }
+}

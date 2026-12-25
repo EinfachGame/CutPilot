@@ -116,7 +116,7 @@ def track(video, python, start, end, area, name, rate, need):
     save(target, {"video": info["file"], "points": got["points"]})
     points = got["points"]
     result = {"track": str(target), "from": points[0][0], "to": points[-1][0],
-              "weakest": min(p[5] for p in points), "lost": got["lost"] or "nein"}
+              "weakest": min(p[5] for p in points), "lost": got["lost"] or "nein", "found_again": got["repaired"]}
     return result, points
 
 

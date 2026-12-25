@@ -12,7 +12,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Seite zum Ansehen und Anmerken des Schnitts
 - Montagen im Takt der Musik und Thumbnails
 - Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
-- Vier fertige Looks (`ruhig`, `gaming`, `kino`, `retro`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
+- Sechs fertige Looks (`ruhig`, `gaming`, `kino`, `retro`, `neon`, `sport`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
 - Ein Schnitt, mehrere Formate: quer, hochkant, quadratisch
 - Prüfung des Schnittplans vor dem Bauen, etwa auf Schnitte mitten im Wort
 - Zoom-Fahrten auf Facecam oder Details, Wackeln, Drehen, Zeitlupe, Zeitraffer, Standbild, rückwärts

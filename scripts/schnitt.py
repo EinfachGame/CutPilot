@@ -108,6 +108,14 @@ def cmd_analyse(a):
     else:
         info["pauses"], info["loud_moments"] = [], []
     info["track"] = a.track
+    if info["has_video"] and not info["still"] and info["duration"] > 1:
+        # Abgebrochene Aufnahmen nennen oft eine Laenge, haben hinten aber keine Bilder
+        last = max(0, info["video_duration"] - 0.8)
+        out, _ = subprocess.Popen([tool("ffmpeg"), "-v", "quiet", "-nostdin", "-ss", f"{last:.2f}", "-i", str(a.video),
+                                   "-an", "-frames:v", "1", "-vf", "scale=16:16", "-f", "rawvideo", "-"],
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).communicate()
+        if not out:
+            info["warning"] = "Am Ende fehlen Bilder. Die Datei ist beschaedigt oder die Aufnahme wurde abgebrochen."
     save(work / "analyse.json", info)
     brief = dict(info)
     brief["pauses"] = f"{len(info['pauses'])} Pausen, zusammen " \
@@ -608,7 +616,8 @@ def cmd_pruefen(a):
         times.append(seg["at"] + seg["length"] / 2)
     if len(times) > a.anzahl:
         times = [times[round(i * (len(times) - 1) / (a.anzahl - 1))] for i in range(a.anzahl)]
-    sheet = workdir(plan["segments"][0]["source"]) / f"pruefung-{video.stem}.jpg"
+    first = next((s["source"] for s in plan["segments"] if s.get("source")), video)
+    sheet = workdir(first) / f"pruefung-{video.stem}.jpg"
     show({"problems": problems or "keine gefunden", "length": clock(info["video_duration"]),
           "loudness_lufs": loud, "size_mb": round(video.stat().st_size / 1e6, 1),
           "image": str(sheet), "frames": make_sheet(video, times, sheet)})

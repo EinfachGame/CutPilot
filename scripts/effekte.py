@@ -209,8 +209,10 @@ def effect_chain(effects, w, h, tag, lut_name=None):
             chain.append(f"rgbashift=rh={k}:bh=-{k}{on},eq=saturation=0.75:contrast=0.95{on},"
                          f"noise=alls={round(10 + 25 * e['strength'])}:allf=t{on}")
         elif kind == "glow":
-            chain.append(f"split[{t}a][{t}b];[{t}b]gblur=sigma={f(h * 0.02)}[{t}c];[{t}a][{t}c]"
-                         f"blend=all_mode=screen:all_opacity={f(e['strength'] * 0.7)}{on}")
+            # In RGB rechnen (sonst kippt alles ins Pinke) und nur helle Stellen leuchten lassen
+            chain.append(f"format=gbrp,split[{t}a][{t}b];[{t}b]scale={w // 8 * 2}:{h // 8 * 2},curves=all='0/0 0.4/0.05 0.75/0.6 1/1',"
+                         f"gblur=sigma={f(h * 0.006)},scale={w}:{h}[{t}c];[{t}a][{t}c]"
+                         f"blend=all_mode=screen:all_opacity={f(min(1, e['strength'] * 1.1))}{on},format=yuv420p")
         elif kind == "lut":
             chain.append(f"lut3d={lut_name(e['file'])}{on}")
         elif kind == "hide":
@@ -309,8 +311,9 @@ def event(s, e, name, content, layer=0):
 
 TEXT_KEYS = {"text", "at", "segment", "offset", "end", "duration", "x", "y", "size", "color", "outline",
              "outline_width", "box", "font", "animation", "rotate", "count", "shape", "w", "h", "filled",
-             "line", "layer"}
-ANIMATIONS = ("none", "fade", "pop", "slide_left", "slide_right", "slide_up", "slide_down", "typewriter")
+             "line", "layer", "glow"}
+ANIMATIONS = ("none", "fade", "pop", "slide_left", "slide_right", "slide_up", "slide_down", "typewriter",
+              "stamp", "blur_in", "wipe")
 SHAPES = ("rect", "circle", "arrow")
 
 
@@ -339,7 +342,7 @@ def check_text(t, where):
         raise Fehler(f"{where}: ungueltiger Schriftname.")
     for name, low, high in (("x", -1, 2), ("y", -1, 2), ("size", 0.01, 0.5), ("rotate", -360, 360),
                             ("outline_width", 0, 0.05), ("w", 0.005, 1), ("h", 0.005, 1),
-                            ("line", 0.001, 0.05), ("layer", 0, 50)):
+                            ("line", 0.001, 0.05), ("layer", 0, 50), ("glow", 0, 1)):
         if name in t:
             number(t[name], f"{where}: {name}", low, high)
     if "count" in t:
@@ -376,6 +379,14 @@ def text_events(t, w, h, where):
         tags += f"\\fs{size}\\1c{main}&\\3c{ass_color(edge, where)}&\\bord{width}"
         if t.get("font"):
             tags += f"\\fn{t['font']}"
+    boxed = "shape" not in t and bool(t.get("box"))
+
+    def grow(percent):
+        # libass verzieht Kaesten beim Skalieren, ueber die Schriftgroesse nicht
+        return f"\\fs{f(size * percent / 100)}" if boxed else f"\\fscx{percent}\\fscy{percent}"
+
+    if t.get("glow") and not boxed:
+        tags += f"\\blur{f(t['glow'] * h * 0.008)}"
     if t.get("rotate"):
         tags += f"\\frz{f(-t['rotate'])}"
     ms = max(1, int(min(280, (e - s) * 1000 / 3)))
@@ -403,8 +414,17 @@ def text_events(t, w, h, where):
         tags += f"\\fad({ms},{ms})"
     elif how == "pop":
         a, b = ms // 2, ms * 3 // 4
-        tags += (f"\\fscx30\\fscy30\\t(0,{a},\\fscx115\\fscy115)\\t({a},{b},\\fscx100\\fscy100)"
+        tags += (f"{grow(30)}\\t(0,{a},{grow(115)})\\t({a},{b},{grow(100)})"
                  f"\\fad(40,{ms // 2})")
+    elif how == "stamp":
+        a = min(160, ms)
+        tags += (f"{grow(260)}\\t(0,{a},1.6,{grow(96)})\\t({a},{a + 70},{grow(100)})"
+                 f"\\fad(60,{ms // 2})")
+    elif how == "blur_in":
+        end = f(0 if boxed else t.get("glow", 0) * h * 0.008)
+        tags += f"\\blur{f(h * 0.03)}\\t(0,{ms},\\blur{end})\\fad({ms},{ms // 2})"
+    elif how == "wipe":
+        tags += f"\\clip(0,0,{max(0, x - w // 2)},{h})\\t(0,{ms + 120},0.6,\\clip(0,0,{min(2 * w, x + w // 2)},{h}))\\fad(0,{ms // 2})"
     if "count" in t:
         a, b = t["count"]
         n = abs(b - a) + 1

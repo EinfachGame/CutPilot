@@ -108,7 +108,7 @@ def main(box):
             {"file": "foto.png", "at": 2, "duration": 2, "shape": "rounded", "rotate": 9, "opacity": .8,
              "path": [{"t": 0, "x": .2}, {"t": 1, "x": .7}]},
             {"file": "foto.png", "at": 3, "duration": 1, "fill": True, "blend": "screen"}],
-        texts=[{"text": "Test {ä}", "at": i * .5, "duration": 1, "animation": a} for i, a in enumerate(fx.ANIMATIONS)]
+        texts=[{"text": "Test {ä}", "at": i * .35, "duration": 1, "animation": a} for i, a in enumerate(fx.ANIMATIONS)]
         + [{"shape": s, "at": 1, "rotate": 20} for s in fx.SHAPES] + [{"text": "Noch #", "count": [5, 0], "at": 1, "box": "#000000"}]))
     for name in looks.look_files():
         check(f"Look {name} mit allen Momenten", lambda name=name: render(f"look-{name}", [
@@ -124,6 +124,10 @@ def main(box):
     check("60 Sounds und Ebene vor Text", lambda: render("viele", [clip(0, 10)], sounds=[
         {"file": "sfx:pop", "at": i * .15, "duck": i % 20 == 0} for i in range(60)],
         texts=[{"text": "dahinter", "at": 1}], overlays=[{"file": "foto.png", "at": 1, "duration": 2, "above_text": True}]))
+    check("Untertitel mit Kasten", lambda: render("kasten", [clip(1, 4)], captions=True, caption_style={
+        "box": "#C8102E", "animation": "pop", "emphasis": ["Burg"]}))
+    check("Leuchten behaelt die Farben", lambda: true_colors(box, render))
+    check("Kasten waechst mittig mit", lambda: centered(box, render))
     check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
     check("Takt", lambda: beat(box))
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
@@ -138,6 +142,29 @@ def main(box):
     check("Original bleibt geschuetzt", lambda: (box / "o.json").write_text(json.dumps(
         {"format": "long", "output": str(video), "segments": [clip(0, 1)]})) and cli("schneiden", box / "o.json", "--ersetzen", fail=True))
     check("Bild und Ton bleiben gleich", lambda: in_sync(box))
+
+
+def pixels(video, at):
+    return ff("-ss", at, "-i", video, "-frames:v", "1", "-vf", "format=rgb24", "-f", "rawvideo", "-")
+
+
+def true_colors(box, render):
+    good = render("leuchten", [{"background": "#C07040", "duration": 1, "effects": [{"type": "glow", "strength": .6}]}],
+                  music={"file": "musik.wav"})
+    red, green, blue = pixels(box / "leuchten.mp4", .5)[:3]
+    return good if good is not True else (red > green > blue) or f"{red}, {green}, {blue}"
+
+
+def centered(box, render):
+    good = render("stempel", [{"background": "#000000", "duration": 2}], music={"file": "musik.wav"}, texts=[
+        {"text": "HALLO", "at": .5, "duration": 1.4, "size": .15, "box": "#FF0000", "animation": "stamp"}])
+    if good is not True:
+        return good
+    raw = pixels(box / "stempel.mp4", .6)
+    red = [i for i in range(320 * 180) if raw[i * 3] > 120 > raw[i * 3 + 1]]
+    xs, ys = [i % 320 for i in red], [i // 320 for i in red]
+    middle = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    return abs(middle[0] - 160) < 8 and abs(middle[1] - 90) < 8 or f"Mitte bei {middle}"
 
 
 def beat(box):

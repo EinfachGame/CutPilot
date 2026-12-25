@@ -118,8 +118,12 @@ def probe(source):
     source = Path(source)
     if not source.is_file():
         raise Fehler(f"Video nicht gefunden: {source}")
-    out, _ = run([tool("ffprobe"), "-v", "error", "-show_format", "-show_streams",
-                  "-of", "json", source])
+    try:
+        out, _ = run([tool("ffprobe"), "-v", "error", "-show_format", "-show_streams",
+                      "-of", "json", source])
+    except Fehler:
+        raise Fehler(f"{source.name} ist keine lesbare Video-, Ton- oder Bilddatei. Vielleicht laeuft die Aufnahme "
+                     "noch oder wurde abgebrochen.") from None
     data = json.loads(out)
     video = [s for s in data["streams"] if s["codec_type"] == "video"
              and not s.get("disposition", {}).get("attached_pic")]
