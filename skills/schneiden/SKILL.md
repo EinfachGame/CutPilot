@@ -56,11 +56,12 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 
 - `${CLAUDE_PLUGIN_ROOT}/referenz/plan.md`: Aufbau des Schnittplans. Vor dem ersten Plan ganz lesen.
 - `${CLAUDE_PLUGIN_ROOT}/referenz/effekte.md`: Kamera, Effekte, Übergänge, Ebenen, Texte, Ton. Lesen, sobald mehr als harte Schnitte gebraucht wird.
+- `${CLAUDE_PLUGIN_ROOT}/referenz/beispiel.md`: ein fertiger Short mit Begründung jeder Entscheidung.
 
 ## Ablauf
 
 1. **Verstehen.** Fehlt die Videodatei oder das Ziel, genau eine Frage stellen. Sonst sinnvoll annehmen und in einem Satz sagen. Hochkant bis 3 Minuten: weiter mit dem Skill `shorts`. Querformat: Skill `langvideo`. Stimme, Soundeffekte oder Musik erzeugen: Skill `elevenlabs`.
-2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente und Szenenwechsel.
+2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente, Szenenwechsel und Anzeigen, die sich ändern (Platz, Leben, Punkte). Hat die Aufnahme gar keinen Ton, `bilder` über alles, dann dichter an den Wendepunkten.
 3. **Facecam suchen.** `facecam` ausführen und das Kontrollbild ansehen. `cam` ist der Bereich für `split` und `focus`. Stehen Seiten unter `guessed_edges`, dort genau hinsehen und korrigieren. Ein gefundenes Gesicht kann auch eine Spielfigur sein. Gibt es keine Facecam, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
 4. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
 5. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.

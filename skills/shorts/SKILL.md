@@ -20,6 +20,10 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 4. Jeden Kandidaten mit `bilder` ansehen und von 1 bis 5 bewerten: Versteht man ihn ohne Vorwissen? Passiert in den ersten 2 Sekunden etwas? Gibt es ein Ende, das sich lohnt? Unter 10 Punkten zusammen weglassen.
 5. Ohne Zahl im Auftrag die besten drei nehmen. Gibt es weniger gute, weniger liefern und das sagen.
 
+## Geschichte
+
+Vor dem Plan die Geschichte in einem Satz aufschreiben: Wer will was, was kommt dazwischen, wie geht es aus? Fehlt der Satz, anderen Moment nehmen. Spricht niemand, erzählen kurze Texte: höchstens einer je Abschnitt und nichts, was das Spiel schon selbst einblendet. Wie das aussieht, zeigt `${CLAUDE_PLUGIN_ROOT}/referenz/beispiel.md`; vor dem ersten Gaming-Short lesen.
+
 ## Aufbau
 
 - **Anfang:** Kein "Hallo Leute". Direkt mit dem spannendsten Satz oder Bild beginnen. Den besten Moment darf man kurz vorwegnehmen.
@@ -37,7 +41,7 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 | Es gibt eine Facecam | `split` mit `cam` |
 | Das ganze Bild zählt (Menü, Karte, Text) | `blur` |
 
-Prüfen, dass Fadenkreuz, Lebensanzeige oder Chat nicht halb abgeschnitten sind.
+Prüfen, dass Fadenkreuz, Lebensanzeige oder Chat nicht halb abgeschnitten sind. Erzählt eine Anzeige am Rand mit (Platz, Leben, Minikarte, Killfeed), mit `hud` ins Bild holen und Texte darunter setzen.
 
 ## Text im Bild
 

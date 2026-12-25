@@ -118,6 +118,11 @@ def main(box):
         clip(1, 3, follow=[{"t": 0, "x": .2}, {"t": 1, "x": .8}]), clip(3, 5, layout="split", cam=[.6, .6, .3, .3]),
         clip(5, 7, layout="blur"), clip(7, 9, layout="fit")], format="short", captions=True,
         caption_style={"stack": True, "animation": "build", "emphasis": ["Burg"], "emphasis_numbers": True}))
+    check("Anzeigen im Hochformat", lambda: render("hud", [clip(1, 3), clip(3, 4, speed=.5), {"source": str(video), "start": 4, "freeze": 1}],
+        format="short", hud=[{"area": [.6, .6, .3, .3], "x": .75, "y": .15, "shape": "circle"},
+                             {"area": [0, 0, .3, .3], "x": .2, "y": .15, "shape": "rounded", "opacity": .7}],
+        texts=[{"text": "x", "at": .5, "duration": 1, "y": .15, "x": .75}]))
+    check("Kritik sieht Text auf Anzeige", lambda: any(n["what"] == "Text auf Anzeige" for n in cli("kritik", box / "hud.json")["notes"]))
     check("Fassungen", lambda: len(cli("fassungen", box / "short.json", "long", "square", "portrait")) == 3)
     check("Kritik", lambda: "notes" in cli("kritik", box / "short.json"))
     check("Ansicht", lambda: Path(cli("ansicht", box / "tempo.json")["page"]).is_file())

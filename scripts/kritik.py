@@ -80,6 +80,21 @@ def critique(plan, words):
         bottom = (plan.get("caption_style") or {}).get("bottom", 0.27 if h > w else 0.07)
         if captions and abs(t.get("y", 0.5) - (1 - bottom - 0.03)) < 0.07:
             note("Text auf Untertitel", where, "Liegt auf Hoehe der Untertitel. y aendern.")
+        tall = len(lines) * size * 1.15
+        for seg in segs:
+            if min(t["end"], seg["at"] + seg["length"]) - max(t["at"], seg["at"]) < 0.1 or t.get("track"):
+                continue
+            for item in seg.get("hud") or []:
+                info = plan.info(seg["file"])
+                iw, ih = item["area"][2] * info["width"], item["area"][3] * info["height"]
+                hw = item["width"] * w
+                hh = hw if item["shape"] == "circle" else hw * ih / iw
+                if abs(x - item["x"] * w) < (wide + hw) / 2 * 0.95 and abs(t.get("y", .5) - item["y"]) * h < (tall + hh) / 2 * 0.95:
+                    note("Text auf Anzeige", where, "Liegt auf einem hud-Ausschnitt. y aendern.")
+                    break
+            else:
+                continue
+            break
         if short and t.get("y", 0.5) > 0.82:
             note("verdeckt", where, "Im unteren Fuenftel liegen die Knoepfe der Apps.")
     lines = [t for t in plan["texts"] if "shape" not in t and not t.get("keys")]

@@ -28,6 +28,7 @@ Eine JSON-Datei. Pfade gelten ab dem Ordner des Plans, sicherer sind ganze Pfade
 | `loudness` | Lautheit, Standard -14 |
 | `look` | fertiger Stil: `ruhig`, `gaming`, `kino`, `retro`, `neon`, `sport` oder eigener. Eigene Angaben im Plan gehen vor |
 | `jump_zoom` | 1.05 bis 1.15: jeder zweite Schnitt in derselben Aufnahme etwas größer |
+| `hud` | Anzeigen aus dem Spiel (Minikarte, Leben, Platz, Killfeed), die im Hochformat wegfallen würden, als kleine mitlaufende Ausschnitte: `[{"area":[0.02,0.58,0.16,0.4],"x":0.18,"y":0.13,"width":0.26,"shape":"rounded"}]`. `area` im Original, `x`, `y` Mitte und `width` im fertigen Bild, `shape` `rect`, `rounded`, `circle`, dazu `opacity`. Gilt für alle Aufnahmen; ein Abschnitt kann eigene haben oder mit `"hud": []` keine. Abschnitte mit `hide` zeigen keine |
 | `outro` | Abspann: Text oder `{"text":"Bis morgen!","duration":8,"background":"#101418"}` |
 | `music`, `sounds`, `overlays`, `texts`, `effects`, `progress_bar` | siehe `effekte.md` |
 

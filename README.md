@@ -8,6 +8,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
 - Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
 - Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
+- Minikarte, Leben oder Platzierung im Hochformat als kleine Ausschnitte mitlaufen lassen
 - Personen ohne Greenscreen freistellen, auch mit Text dahinter
 - Seite zum Ansehen und Anmerken des Schnitts
 - Montagen im Takt der Musik und Thumbnails

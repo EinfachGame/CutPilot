@@ -28,7 +28,7 @@ def get_look(name):
 
 def moment(seg, m, n, i, look, texts, sounds):
     where = f"Abschnitt {n}, Moment {i}"
-    only(m, {"type", "t", "focus", "zoom", "hold", "text", "sound"}, where)
+    only(m, {"type", "t", "focus", "zoom", "hold", "text", "sound", "y"}, where)
     kind = m.get("type")
     if kind not in MOMENTS:
         raise Fehler(f"{where}: type ist {', '.join(MOMENTS)}.")
@@ -63,7 +63,7 @@ def moment(seg, m, n, i, look, texts, sounds):
         name = sound if isinstance(sound, str) else f"sfx:{name}"
         sounds.append({"file": name, "segment": n, "offset": t, "volume_db": -14 if kind in ("punch", "push") else -10})
     if m.get("text"):
-        texts.append({"text": m["text"], "segment": n, "offset": t, "duration": end - t, "y": 0.22})
+        texts.append({"text": m["text"], "segment": n, "offset": t, "duration": end - t, "y": number(m.get("y", 0.22), f"{where}: y", 0, 1)})
 
 
 def expand(raw):
@@ -124,13 +124,15 @@ def convert(raw, target):
     narrower = new[0] / new[1] < old[0] / old[1]
     raw["format"] = target
     raw.pop("resolution", None)
+    if target == "long":
+        raw.pop("hud", None)
     for n, seg in enumerate(raw["segments"], 1):
         if seg.get("layout") == "split" and not narrower:
             seg.pop("layout")
             look_at.append(n)
         if target == "long":
             # Im Querformat ist wieder alles zu sehen, Ausschnitte fuers Hochformat stoeren
-            for key in ("follow", "x", "y", "cam", "cam_height"):
+            for key in ("follow", "x", "y", "cam", "cam_height", "hud"):
                 seg.pop(key, None)
         if seg.get("layout") in ("fit", "crop", "blur", None):
             seg.pop("layout", None)

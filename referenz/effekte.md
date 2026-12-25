@@ -19,7 +19,7 @@ Der schnelle Weg. Zoom, Wackeln, Blitz, Text und Sound passen sich dem `look` an
 | `fail` | schwarz-weiß, langsam näher |
 | `win` | Blitz, Leuchten, leicht näher |
 
-Angaben: `t` ab Beginn des Abschnitts, `focus` oder `zoom`, `hold` in Sekunden, `text`, `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.videoschnitt/looks/`, Aufbau wie in `looks/` im Plugin.
+Angaben: `t` ab Beginn des Abschnitts, `focus` oder `zoom`, `hold` in Sekunden, `text` mit Höhe `y` (0.22), `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.videoschnitt/looks/`, Aufbau wie in `looks/` im Plugin.
 
 ## An ein Objekt hängen (Spuren)
 

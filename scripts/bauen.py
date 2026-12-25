@@ -23,11 +23,11 @@ from spuren import as_keys, clamp, spur, thin, through_camera, to_picture
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
 PLAN_KEYS = {"format", "output", "segments", "captions", "caption_style", "fps", "resolution", "replace",
              "music", "sounds", "overlays", "texts", "effects", "progress_bar", "loudness", "quality", "codec",
-             "look", "outro", "jump_zoom"}
+             "look", "outro", "jump_zoom", "hud"}
 SEGMENT_KEYS = {"source", "image", "background", "start", "end", "duration", "speed", "zoom", "x", "y", "follow",
                 "layout", "cam", "cam_height", "camera", "effects", "stabilize", "smooth_slowmo", "reverse",
                 "freeze", "transition", "fade_in", "fade_out", "track", "audio", "mute", "volume_db",
-                "audio_effects", "text", "chapter", "captions", "moments"}
+                "audio_effects", "text", "chapter", "captions", "moments", "hud"}
 TRANSITIONS = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
                "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "smoothup",
                "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop", "zoomin", "pixelize",
@@ -143,6 +143,24 @@ def existing(base, name, where):
     return path
 
 
+def read_hud(plan, seg, where):
+    """Anzeigen aus dem Spiel, die als kleiner Ausschnitt mitlaufen."""
+    own = "hud" in seg
+    seg["hud"] = [dict(x) for x in (seg.get("hud", plan.get("hud")) or [])] if seg["kind"] == "video" else []
+    for n, item in enumerate(seg["hud"], 1):
+        at = f"{where}: hud {n}"
+        only(item, {"area", "x", "y", "width", "shape", "opacity"}, at)
+        fx.rect(item.get("area"), f"{at}: area")
+        for name, default, low in (("x", .5, 0), ("y", .5, 0), ("width", .3, .03), ("opacity", 1, 0)):
+            item[name] = number(item.get(name, default), f"{at}: {name}", low, 1)
+        if item.setdefault("shape", "rect") not in ("rect", "rounded", "circle"):
+            raise Fehler(f"{at}: shape ist rect, rounded oder circle.")
+    if seg["hud"] and any(isinstance(e, dict) and e.get("type") == "hide" for e in seg.get("effects") or []):
+        if own:
+            raise Fehler(f"{where}: hud und hide gehen nicht zusammen, der Ausschnitt koennte Verdecktes wieder zeigen.")
+        seg["hud"] = []
+
+
 def read_segment(plan, seg, i, base):
     where = f"Abschnitt {i}"
     only(seg, SEGMENT_KEYS, where)
@@ -207,6 +225,7 @@ def read_segment(plan, seg, i, base):
     if seg["layout"] == "split":
         fx.rect(seg.get("cam"), f"{where}: cam")
         number(seg.setdefault("cam_height", 0.35), f"{where}: cam_height", 0.1, 0.9)
+    read_hud(plan, seg, where)
     if isinstance(seg.get("follow"), str):
         seg["follow_track"] = existing(base, seg.pop("follow"), where)
         if seg["layout"] not in ("crop", "split"):
@@ -580,6 +599,8 @@ def picture_filter(plan, seg, tag, lut_name, stable):
         cx = fx.curve([(k["t"], k["x"], k["ease"]) for k in seg["follow"]], "t")
         cy = fx.curve([(k["t"], k["y"], k["ease"]) for k in seg["follow"]], "t")
     start = f"[0:v:0]{','.join(head)}"
+    if seg["hud"]:
+        start += f",split={len(seg['hud']) + 1}[hm]{''.join(f'[hs{n}]' for n in range(len(seg['hud'])))};[hm]null"
     if seg["layout"] == "fit":
         body = (f"{start},{zoom}scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
                 f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2")
@@ -605,6 +626,22 @@ def picture_filter(plan, seg, tag, lut_name, stable):
     if seg.get("camera") or shakes:
         keys = seg.get("camera") or [{"t": 0, "zoom": 1, "x": .5, "y": .5, "rotate": 0, "ease": "snap"}]
         body += ",format=yuv444p," + fx.camera_filter(keys, shakes, fps, w, h) + ",format=yuv420p"
+    for n, item in enumerate(seg["hud"]):
+        ax, ay, aw, ah = item["area"]
+        pw, ph = info["width"] * aw, info["height"] * ah
+        square = item["shape"] == "circle"
+        if square:
+            pw = ph = min(pw, ph)
+        ow = max(2, round(item["width"] * w) // 2 * 2)
+        oh = max(2, round(ow * ph / pw) // 2 * 2)
+        part = f"[hs{n}]crop=iw*{aw}:ih*{ah}:iw*{ax}:ih*{ay},"
+        part += "crop='min(iw,ih)':'min(iw,ih)'," * square + f"scale={ow}:{oh}:flags=lanczos,setsar=1,format=rgba"
+        if item["shape"] != "rect":
+            part += f"[hp{n}];{fx.mask(item['shape'], ow, oh, f'hk{n}')};[hp{n}][hk{n}]alphamerge"
+        if item["opacity"] < 1:
+            part += f",colorchannelmixer=aa={item['opacity']}"
+        body += (f"[hb{n}];{part}[hc{n}];[hb{n}][hc{n}]"
+                 f"overlay={round(item['x'] * w - ow / 2)}:{round(item['y'] * h - oh / 2)},format=yuv420p")
     if later:
         body += "," + fx.effect_chain(later, w, h, f"{tag}e", lut_name)
     if seg["fade_in"]:
