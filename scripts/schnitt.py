@@ -69,6 +69,11 @@ def quiet_parts(db, step=0.1, shortest=0.7):
     ordered = sorted(db)
     loud = ordered[int(len(ordered) * 0.9)]
     limit = max(-60.0, loud - 28)
+    floor = ordered[int(len(ordered) * 0.1)]
+    top = ordered[int(len(ordered) * 0.95)]
+    if top - floor >= 12:
+        # Spielgeraeusche und Rauschen liegen oft ueber der festen Grenze, dann ueber dem Grundpegel messen
+        limit = max(limit, floor + 0.35 * (top - floor))
     parts, start = [], None
     for i, value in enumerate(db + [0.0]):
         if value < limit:
@@ -484,7 +489,17 @@ def cmd_doppelt(a):
                 out.append({"earlier": [g[0]["s"], g[-1]["e"]], "text": " ".join(w["w"] for w in g),
                             "again_at": later[0]["s"], "again": " ".join(w["w"] for w in later)})
                 break
-    show({"repeated": len(out), "takes": out,
+    words, starts, i = need_text(a.video), [], 0
+    while i < len(words):
+        for n in (5, 4, 3, 2):
+            one, two = words[i:i + n], words[i + n:i + 2 * n]
+            if len(two) == n and [plain(w) for w in one] == [plain(w) for w in two] and two[0]["s"] - one[-1]["e"] < 1.5:
+                starts.append({"cut": [one[0]["s"], two[0]["s"]], "text": " ".join(w["w"].strip() for w in one + two)})
+                i += n - 1
+                break
+        i += 1
+    show({"repeated": len(out), "takes": out, "false_starts": starts,
+          "false_starts_hint": "Direkt doppelt gesagt. Versprecher: den Bereich cut herausschneiden. Ausruf zur Betonung: lassen.",
           "hint": "Meist ist der spaetere Anlauf der gute. Vor dem Entfernen pruefen, ob es Absicht war."})
 
 
@@ -568,14 +583,39 @@ def cmd_xml(a):
 
 # ---------------------------------------------------------------- Rohschnitt
 
+FILLERS = {"äh", "ähm", "öh", "öhm", "ehm", "ähh", "ähhm", "hm", "hmm", "hmhm", "mh", "mhm", "em", "uh", "uhm", "erm"}
+MISHEARD = {"in", "im", "an", "am", "um", "ihm", "eh", "ä", "er"}  # so versteht die Erkennung ein Aehm oft
+SHOUTS = {"ja", "nein", "ne", "nee", "no", "oh", "ah", "aha", "oha", "boah", "wow", "ey", "ok", "okay", "go", "hä", "was",
+          "yes", "yo", "alter", "krass", "nice", "digga", "bruder", "stopp", "stop", "jetzt", "links", "rechts", "hey", "hi", "los"}
+
+
+def fillers(words):
+    """Aehs und Aehms, auch falsch verstandene: ein kurzes Wort, das allein oder vor einem Komma keinen Sinn ergibt."""
+    found = set()
+    for i, w in enumerate(words):
+        bare = re.sub(r"[^\w]", "", w["w"]).lower()
+        before = w["s"] - words[i - 1]["e"] if i else 9
+        after = words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9
+        alone = before > 0.8 and after > 0.8 and len(bare) <= 3 and w["e"] - w["s"] < 0.7 and bare not in SHOUTS
+        cut_off = bare in MISHEARD and w["w"].rstrip()[-1:] in ",.…-" and (before > 0.3 or bare in ("eh", "ä"))
+        after_comma = bare in ("eh", "ä") and i and words[i - 1]["w"].rstrip().endswith(",")
+        if bare in FILLERS or alone or cut_off or after_comma:
+            found.add(i)
+    return found
+
+
 def cmd_rohschnitt(a):
     info = probe(a.video)
     work, end = workdir(a.video), info["duration"]
-    text = work / "text.json"
+    text, gone = work / "text.json", []
+    a.nach = a.nach or ("sprache" if text.is_file() and load(text)["words"] else "ton")
     if a.nach == "sprache":
         if not text.is_file():
             raise Fehler("Dafuer muss zuerst der Text erkannt werden.")
-        keep = [[w["s"], w["e"]] for w in load(text)["words"]]
+        words = load(text)["words"]
+        drop = set() if a.aehs_lassen else fillers(words)
+        gone = [words[i] for i in sorted(drop)]
+        keep = [[w["s"], w["e"]] for i, w in enumerate(words) if i not in drop]
     else:
         if not (work / "analyse.json").is_file():
             raise Fehler("Dafuer muss das Video zuerst analysiert werden.")
@@ -590,8 +630,12 @@ def cmd_rohschnitt(a):
             keep.append([last, end])
     merged = []
     for s, e in keep:
-        s, e = max(0.0, s - a.rand), min(end, e + a.rand)
-        if merged and s - merged[-1][1] < a.pause - 2 * a.rand:
+        # Der Rand darf nicht in ein entferntes Aehm ragen
+        s, e = max([0.0, s - a.rand] + [g["e"] for g in gone if g["e"] <= s + 0.02]), \
+            min([end, e + a.rand] + [g["s"] for g in gone if g["s"] >= e - 0.02])
+        if merged and any(merged[-1][1] <= g["s"] + 0.02 and g["e"] <= s + 0.02 for g in gone):
+            merged.append([s, e])
+        elif merged and s - merged[-1][1] < a.pause - 2 * a.rand:
             merged[-1][1] = max(merged[-1][1], e)
         elif e > s:
             merged.append([s, e])
@@ -605,8 +649,9 @@ def cmd_rohschnitt(a):
                   "captions": False,
                   "segments": [{"source": str(source), "start": round(s, 2), "end": round(e, 2)}
                                for s, e in merged]})
-    show({"plan": str(target), "segments": len(merged), "before": clock(end),
-          "after": clock(sum(e - s for s, e in merged))})
+    show({"plan": str(target), "cut_by": a.nach, "segments": len(merged), "before": clock(end),
+          "after": clock(sum(e - s for s, e in merged)),
+          "removed_fillers": [f"{clock(g['s'])} {g['w'].strip()}" for g in gone[:60]]})
 
 
 # ---------------------------------------------------------------- Pruefen
@@ -1001,7 +1046,8 @@ def main():
     s.add_argument("link")
     s.add_argument("ziel")
     s = add("rohschnitt", cmd_rohschnitt, "Plan ohne lange Pausen")
-    s.add_argument("--nach", choices=("ton", "sprache"), default="ton")
+    s.add_argument("--nach", choices=("ton", "sprache"), help="ohne Angabe nach Sprache, sobald der Text erkannt ist")
+    s.add_argument("--aehs-lassen", action="store_true", help="Aehs und Aehms nicht herausschneiden")
     s.add_argument("--pause", type=float, default=1.2)
     s.add_argument("--rand", type=float, default=0.2)
     s.add_argument("--plan")

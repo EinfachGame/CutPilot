@@ -5,7 +5,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 ## Was es kann
 
 - Langvideos, hochkante Shorts und quadratische Videos
-- Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
+- Rohschnitt ohne Pausen und Ähms, Versprecher und doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
 - Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
 - Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
 - Minikarte, Leben oder Platzierung im Hochformat als kleine Ausschnitte mitlaufen lassen
@@ -29,14 +29,25 @@ Nicht möglich: Spielfiguren freistellen, 3D-Animation, Retusche.
 
 ## Installieren
 
-In Claude Code nacheinander eingeben:
+**1. Python und FFmpeg.** Unter Windows die Eingabeaufforderung öffnen (Windows-Taste, `cmd` tippen, Enter) und nacheinander eingeben:
+
+```
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+
+Auf dem Mac mit Homebrew: `brew install python ffmpeg`. Danach das Fenster schließen und neu öffnen.
+
+**2. Plugin.** In Claude Code nacheinander eingeben:
 
 ```
 /plugin marketplace add EinfachGame/videoschnitt
 /plugin install videoschnitt@einfachgame
 ```
 
-Claude Code neu starten, dann:
+Liegt das Plugin als Datei `videoschnitt.plugin` vor, geht es auch ohne GitHub: Datei in `videoschnitt.zip` umbenennen, in einen Ordner entpacken und statt der ersten Zeile diesen Ordner angeben, z. B. `/plugin marketplace add C:\Plugins\videoschnitt`.
+
+**3. Einrichten.** Claude Code neu starten, dann:
 
 ```
 /videoschnitt:einrichten

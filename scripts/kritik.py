@@ -2,6 +2,30 @@
 from basis import clock, load, workdir
 
 
+def face_place(plan, seg):
+    """Wo das Gesicht der Facecam im fertigen Bild steht: links, oben, rechts, unten in Pixeln."""
+    path = workdir(seg["file"]) / "facecam.json" if seg["kind"] == "video" else None
+    if not path or not path.is_file() or seg["layout"] not in ("split", "fit") or seg["zoom"] > 1:
+        return None
+    face = load(path).get("face")
+    if not face:
+        return None
+    w, h = plan["resolution"]
+    info = plan.info(seg["file"])
+    if seg["layout"] == "split":
+        area, room = seg["cam"], (w, h * seg["cam_height"])
+        pick = max
+    else:
+        area, room, pick = (0, 0, 1, 1), (w, h), min
+    if not (area[0] <= face[0] + face[2] / 2 <= area[0] + area[2] and area[1] <= face[1] + face[3] / 2 <= area[1] + area[3]):
+        return None
+    pw, ph = area[2] * info["width"], area[3] * info["height"]
+    scale = pick(room[0] / pw, room[1] / ph)
+    left = room[0] / 2 + ((face[0] - area[0]) * info["width"] - pw / 2) * scale
+    top = room[1] / 2 + ((face[1] - area[1]) * info["height"] - ph / 2) * scale
+    return left, top, left + face[2] * info["width"] * scale, top + face[3] * info["height"] * scale
+
+
 def critique(plan, words):
     short = plan["format"] in ("short", "portrait")
     w, h = plan["resolution"]
@@ -37,6 +61,15 @@ def critique(plan, words):
                                                         "verschmierten Stellen und es geht viel schneller.")
             fit = min(w / info["width"], h / info["height"]) if seg["layout"] in ("fit", "blur") else \
                 max(w / info["width"], h / info["height"])
+            if seg["layout"] == "split" and seg["zoom"] == 1 and not seg.get("follow"):
+                cx, cy, cw, ch = seg["cam"]
+                wide = min(1, info["height"] * w / (h * (1 - seg["cam_height"])) / info["width"])
+                left = min(max(seg["x"] - wide / 2, 0), 1 - wide)
+                if left < cx + cw - 0.01 and left + wide > cx + 0.01:
+                    right, before = cx + cw + wide / 2, cx - wide / 2
+                    best = f"x {right:.2f}" if right <= 1 - wide / 2 + 0.005 else f"x {before:.2f}" if before >= wide / 2 else \
+                        "eine groessere cam_height"
+                    note("Facecam doppelt", where, f"Im Spielbild ist noch ein Stueck der Facecam zu sehen. Besser {best}.")
             if fit * zoom > 3.2:
                 soft.append((fit * zoom, fit, i))
         # Lange ohne sichtbare Veraenderung
@@ -88,6 +121,10 @@ def critique(plan, words):
         for seg in segs:
             if min(t["end"], seg["at"] + seg["length"]) - max(t["at"], seg["at"]) < 0.1 or t.get("track"):
                 continue
+            spot, ty = face_place(plan, seg), t.get("y", .5) * h
+            if spot and x - wide / 2 < spot[2] and x + wide / 2 > spot[0] and ty - tall / 2 < spot[3] and ty + tall / 2 > spot[1]:
+                note("Text im Gesicht", where, "Verdeckt das Gesicht der Facecam. x oder y aendern.")
+                break
             for item in seg.get("hud") or []:
                 info = plan.info(seg["file"])
                 iw, ih = item["area"][2] * info["width"], item["area"][3] * info["height"]
@@ -112,6 +149,12 @@ def critique(plan, words):
     if short and words and words[0]["s"] > 1.5:
         note("langsamer Anfang", "Beginn", f"Das erste Wort kommt erst nach {words[0]['s']:.1f} s.")
     if captions:
+        line = (1 - (plan.get("caption_style") or {}).get("bottom", 0.27 if h > w else 0.07)) * h
+        for i, seg in enumerate(segs, 1):
+            spot = face_place(plan, seg)
+            if spot and spot[0] < w * 0.75 and spot[2] > w * 0.25 and line - h * 0.09 < spot[3] and line > spot[1]:
+                note("Untertitel im Gesicht", f"ab Abschnitt {i}", "caption_style.bottom aendern.")
+                break
         fast = [words[i]["s"] for i in range(len(words) - 7) if words[i + 7]["e"] > words[i]["s"]
                 and sum(len(q["w"]) + 1 for q in words[i:i + 8]) / (words[i + 7]["e"] - words[i]["s"]) > 27]
         if fast:

@@ -137,6 +137,8 @@ def main(box):
     check("Sehr lange Kamerafahrt (Windows-Grenze)", lambda: long_camera(render, clip))
     check("Ueberwachung ueberspringt eigene Videos", lambda: watched(box, video))
     check("Stempel bricht nicht um", lambda: one_line(box, render))
+    check("Aehms erkennen", spoken_noise)
+    check("Untertitel brechen sinnvoll um", caption_breaks)
     check("Schwarze Stellen", lambda: black_spots(box))
     check("Messraster", lambda: Path(cli("standbild", video, "--at", 2, "--raster", "--bereich", ".5,.5,.3,.3")["image"]).is_file())
     check("Lautheit trotz grosser Unterschiede", lambda: loud_enough(box, render))
@@ -202,6 +204,24 @@ def one_line(box, render):
     raw = pixels(box / "zeile.mp4", .54)
     centre = sum(raw[(y * w + w // 2) * 3] > 60 for y in range(h))
     return centre < h * .2 or f"{centre} von {h} Zeilen belegt"
+
+
+def spoken_noise():
+    import schnitt
+    line = "So Leute, ähm, ich starte heute, eh, ganz hinten. In, jetzt geht es um alles. Nein!".split()
+    words = [{"w": w, "s": i * .4 + (i > 8) * 2, "e": i * .4 + .3 + (i > 8) * 2} for i, w in enumerate(line)]
+    words[9]["s"] -= .3
+    got = [words[i]["w"] for i in sorted(schnitt.fillers(words))]
+    noise = [-36.0 + i % 3 for i in range(900)] + [-14.0] * 100
+    quiet = sum(e - s for s, e in schnitt.quiet_parts(noise))
+    return got == ["ähm,", "eh,", "In,"] and 85 < quiet < 95 or f"{got}, {quiet:.0f} s Pause"
+
+
+def caption_breaks():
+    words = [{"w": w, "s": i * .3, "e": i * .3 + .25} for i, w in enumerate("Nein, nein, Platz 3, Platz 3, weiter so.".split())]
+    words[2]["cut"] = True
+    got = [" ".join(w["w"] for w in g) for g in bauen.groups(words, 3)]
+    return got[0] == "Nein, nein," and all("Platz" not in g or "3" in g for g in got) or str(got)
 
 
 def black_spots(box):

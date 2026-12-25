@@ -65,6 +65,7 @@ def read_plan(path, preview=False):
         scale = min(1, 640 / max(size))
         size = [round(s * scale) // 2 * 2 for s in size]
     plan["resolution"] = size
+    caption_look(plan, size[1] > size[0])  # falsche Angaben sofort melden
     number(plan.setdefault("loudness", -14), "loudness", -30, -8)
     number(plan.setdefault("quality", 18), "quality", 10, 32)
     if plan.setdefault("codec", "h264") not in ("h264", "h265"):
@@ -447,26 +448,60 @@ def plan_words(plan):
               for s in plan["sounds"] if s.get("captions")
               for w in words_between(s["file"], s["start"], s["start"] + (s["end"] - s["at"]) * s["speed"],
                                      s["speed"], replace, cache)]
-    own = []
+    own, before = [], None
     for seg in plan["segments"]:
         if not seg["audio_file"] or seg.get("reverse") or seg.get("captions") is False:
             continue
+        # Nach einem echten Sprung in der Aufnahme beginnt ein neuer Untertitel, nach entfernten Pausen nicht
+        jumped = before is None or seg["file"] != before[0] or not -0.05 < seg["start"] - before[1] < 1.5
+        before = (seg["file"], seg["end"])
         for w in words_between(seg["file"], seg["start"], seg["end"], seg["speed"], replace, cache):
             s, e = w["s"] + seg["at"], w["e"] + seg["at"]
             if not any(s < v["e"] + 0.3 and e > v["s"] - 0.3 for v in voices):
-                own.append({"w": w["w"], "s": s, "e": e})
+                own.append({"w": w["w"], "s": s, "e": e, "cut": jumped})
+                jumped = False
     return sorted(voices + own, key=lambda w: w["s"])
 
 
+SMALL = {"der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "und", "oder", "auf", "in", "im",
+         "an", "am", "zu", "zum", "zur", "von", "vom", "mit", "bei", "für", "ist", "ich", "wir", "du", "mein", "dein", "nicht",
+         "the", "a", "an", "of", "to", "and", "or", "my", "is", "i"}
+
+
 def groups(words, most):
-    group = []
-    for w in words:
-        if group and (len(group) >= most or w["s"] - group[-1]["e"] > 0.6 or group[-1]["w"][-1] in ".!?"):
-            yield group
-            group = []
-        group.append(w)
-    if group:
-        yield group
+    """Teilt Woerter in lesbare Haeppchen: am Schnitt und Satzende immer, sonst dort, wo es am natuerlichsten klingt."""
+    phrase = []
+    for w in [*words, None]:
+        if phrase and (w is None or w.get("cut") or w["s"] - phrase[-1]["e"] > 0.6 or phrase[-1]["w"][-1] in ".!?"):
+            yield from split_phrase(phrase, most)
+            phrase = []
+        if w:
+            phrase.append(w)
+
+
+def split_phrase(words, most):
+    def cost(i, j):
+        last, value = words[j - 1]["w"], 1.0
+        if j - i == 1 and len(words) > 1:
+            value += 1.2
+        if j < len(words):
+            follower = re.sub(r"\W+", "", words[j]["w"])
+            if last[-1] in ",;:":
+                value -= 0.6
+            elif follower.isdigit():
+                value += 4  # Platz | 3 gehoert zusammen
+            elif re.sub(r"\W+", "", last).lower() in SMALL:
+                value += 0.7
+        return value
+    best = [(0.0, 0)]
+    for j in range(1, len(words) + 1):
+        best.append(min((best[i][0] + cost(i, j), i) for i in range(max(0, j - most), j)))
+    cuts, j = [], len(words)
+    while j:
+        cuts.append((best[j][1], j))
+        j = best[j][1]
+    for i, j in reversed(cuts):
+        yield words[i:j]
 
 
 def caption_events(plan, words, st, size):
@@ -509,9 +544,7 @@ def caption_events(plan, words, st, size):
     return out
 
 
-def make_ass(plan, words, target):
-    w, h = plan["resolution"]
-    tall = h > w
+def caption_look(plan, tall):
     st = {"font": "Arial", "color": "#FFFFFF", "outline": "#000000", "box": None, "highlight": None,
           "uppercase": False, "words": 3 if tall else 7, "size": 0.048 if tall else 0.055,
           "bottom": 0.27 if tall else 0.07, "animation": "none", "emphasis": [], "emphasis_color": "#FFD400",
@@ -522,6 +555,13 @@ def make_ass(plan, words, target):
         raise Fehler("caption_style: font oder animation (none, pop, build) stimmt nicht.")
     if not isinstance(st["emphasis"], list):
         raise Fehler("caption_style.emphasis ist eine Liste von Woertern.")
+    return st
+
+
+def make_ass(plan, words, target):
+    w, h = plan["resolution"]
+    tall = h > w
+    st = caption_look(plan, tall)
     size = round(h * number(st["size"], "caption_style.size", 0.01, 0.2))
     size = min(size, round(w * 0.12))
     events = []

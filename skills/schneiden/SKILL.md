@@ -28,7 +28,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
 | `szenen VIDEO` | Szenenwechsel und schwarze Stellen (in Spielen oft Tod, Neustart oder Laden) |
-| `rohschnitt VIDEO --nach sprache` | Plan ohne lange Pausen als Startpunkt |
+| `rohschnitt VIDEO` | Plan ohne lange Pausen und ohne Ähs und Ähms als Startpunkt. Nennt jedes entfernte Wort: kurz gegenlesen, ob ein echtes dabei war. `--aehs-lassen` behält sie |
 | `geraeusche VIDEO` | dein Gehör: Lachen, Schreie, Knalle, Musik, Husten mit Zeiten |
 | `regie VIDEO` | Regiebuch: Text, Geräusche, Lautstärke und Spielmomente auf einer Zeitachse |
 | `verfolgen VIDEO --von 12 --bis 18 --bereich x,y,b,h` | verfolgt ein Objekt, Ergebnis ist eine Spur |
