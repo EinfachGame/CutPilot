@@ -196,6 +196,11 @@ def script_book(video, cuts):
         used.append("Spielmomente")
         for e in load(work / "momente.json")["events"]:
             put(e["t"], f"[{e['type'].upper()}: {e['read']}]")
+    if (work / "anzeigen.json").is_file():
+        used.append("Anzeigen")
+        for name, got in load(work / "anzeigen.json").items():
+            for c in got["changes"]:
+                put(c["t"], f"[{name} {c['from']} -> {c['to']}]")
     for t in cuts:
         put(t, "[Bildwechsel]")
     lines = []

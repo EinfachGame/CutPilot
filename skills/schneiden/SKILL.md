@@ -35,6 +35,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `hoertest PLAN --lang de` | prüft, ob im fertigen Video jedes Wort zu verstehen ist |
 | `facecam VIDEO` | findet die Facecam und zeichnet sie zur Kontrolle ein |
 | `momente VIDEO --spiel minecraft` | Siege, Kills, Tode an der Einblendung erkennen |
+| `anzeige VIDEO --bereich x,y,b,h --name Platz` | liest eine Zahl im Spiel über das ganze Video (Platz, Leben, Kills, Münzen) und meldet jede Änderung |
 | `beliebt YOUTUBE-LINK` | Stellen, die Zuschauer oft wiederholen |
 | `takt MUSIK` | Tempo, Schläge und die Eins im Takt |
 | `montage VIDEO MUSIK --zeiten 12,48` | Höhepunkte genau auf die Schläge legen |
@@ -46,7 +47,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `schneiden PLAN --vorschau` | schnelle kleine Vorschau |
 | `schneiden PLAN` | fertiges Video; `--schnell` nutzt die Grafikkarte, wenn es geht |
 | `pruefen PLAN` | Endkontrolle mit Übersichtsbild |
-| `standbild VIDEO --at 1:23` | Einzelbild, z. B. fürs Thumbnail |
+| `standbild VIDEO --at 1:23` | Einzelbild in voller Größe. Mit `--raster` liegt ein beschriftetes Messraster darüber, mit `--bereich` nur ein Ausschnitt, feiner unterteilt |
 | `ton VIDEO`, `laden LINK ZIEL` | Ton speichern, Datei von ElevenLabs holen |
 | `freistellen VIDEO --von 5 --bis 12` | schneidet echte Personen ohne Greenscreen aus, Ergebnis ist eine Ebene |
 | `ansicht PLAN` | Seite, auf der die Person den Schnitt ansieht und Stellen anmerkt |
@@ -61,13 +62,14 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 ## Ablauf
 
 1. **Verstehen.** Fehlt die Videodatei oder das Ziel, genau eine Frage stellen. Sonst sinnvoll annehmen und in einem Satz sagen. Hochkant bis 3 Minuten: weiter mit dem Skill `shorts`. Querformat: Skill `langvideo`. Stimme, Soundeffekte oder Musik erzeugen: Skill `elevenlabs`.
-2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente, Szenenwechsel und Anzeigen, die sich ändern (Platz, Leben, Punkte). Hat die Aufnahme gar keinen Ton, `bilder` über alles, dann dichter an den Wendepunkten.
+2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente` und `anzeige`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente, Szenenwechsel und Anzeigen, die sich ändern (Platz, Leben, Punkte). Hat die Aufnahme gar keinen Ton, `bilder` über alles, dann dichter an den Wendepunkten.
 3. **Facecam suchen.** `facecam` ausführen und das Kontrollbild ansehen. `cam` ist der Bereich für `split` und `focus`. Stehen Seiten unter `guessed_edges`, dort genau hinsehen und korrigieren. Ein gefundenes Gesicht kann auch eine Spielfigur sein. Gibt es keine Facecam, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
-4. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
-5. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
-6. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
-7. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Wird gesprochen, auch `hoertest PLAN`: Unter 95 % die genannten Stellen lauter oder die Musik leiser machen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
-8. **Übergeben.** `ansicht PLAN` ausführen und die Seite nennen: Dort kann die Person Stellen anklicken, Anmerkungen schreiben und hier einfügen. Dazu Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
+4. **Koordinaten messen.** Für jeden Kreis, Pfeil, `focus`, `hide`, `hud` und jede Spur zuerst `standbild --raster` ansehen und die Werte ablesen. Nach Augenmaß geschätzte Stellen sitzen fast immer daneben. Formen und Texte liegen im fertigen Bild: Bei Hochformat oder Zoom die Vorschau mit `--raster` messen, nicht das Original.
+5. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
+6. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
+7. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
+8. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Wird gesprochen, auch `hoertest PLAN`: Unter 95 % die genannten Stellen lauter oder die Musik leiser machen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
+9. **Übergeben.** `ansicht PLAN` ausführen und die Seite nennen: Dort kann die Person Stellen anklicken, Anmerkungen schreiben und hier einfügen. Dazu Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
 
 Lange Videos brauchen lange. `schneiden` über einer Minute Ergebnis im Hintergrund starten und warten, nicht doppelt starten. Unveränderte Abschnitte werden beim nächsten Mal aus `zwischenspeicher` geholt, Korrekturen gehen deshalb schnell.
 

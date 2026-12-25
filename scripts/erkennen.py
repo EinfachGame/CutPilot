@@ -98,6 +98,31 @@ def find_events(video, python, game, words, pattern, area, step, need):
     return result
 
 
+def follow_number(video, python, area, name, step):
+    """Zahl in der Spielanzeige ueber die Zeit. Erst was zweimal hintereinander zu lesen war, zaehlt."""
+    info, job = basics(video)
+    step = step or (0.5 if info["duration"] < 1200 else 1.0 if info["duration"] < 5400 else 2.0)
+    seen = ask_core(python, "zahl", {**job, "area": parse_area(area), "step": max(0.1, step)})["seen"]
+    read = [(t, v) for t, v in seen if v is not None]
+    now, changes, first = None, [], None
+    for (t, v), (t2, v2) in zip(read, read[1:]):
+        if v != v2 or v == now or t2 - t > 4 * step + 0.01:
+            continue
+        if now is None:
+            first = v
+        else:
+            changes.append({"t": t, "time": clock(t), "from": now, "to": v})
+        now = v
+    result = {"name": name, "start": first, "end": now, "changes": changes,
+              "readable": f"{100 * len(read) / max(1, len(seen)):.0f} %", "looked_every_s": step}
+    if len(read) < 0.5 * len(seen):
+        result["hint"] = "Oft nicht lesbar. Den Bereich enger um die Zahl legen und mit standbild pruefen."
+    work = workdir(video)
+    store = load(work / "anzeigen.json") if (work / "anzeigen.json").is_file() else {}
+    save(work / "anzeigen.json", {**store, name: result})
+    return result
+
+
 def track(video, python, start, end, area, name, rate, need):
     info, job = basics(video)
     a = seconds(start)

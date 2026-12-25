@@ -12,6 +12,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Personen ohne Greenscreen freistellen, auch mit Text dahinter
 - Seite zum Ansehen und Anmerken des Schnitts
 - Montagen im Takt der Musik und Thumbnails
+- Zahlen im Spiel mitlesen, etwa Platz, Leben oder Kills, und jede Wende finden
 - Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
 - Sechs fertige Looks (`ruhig`, `gaming`, `kino`, `retro`, `neon`, `sport`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
 - Ein Schnitt, mehrere Formate: quer, hochkant, quadratisch

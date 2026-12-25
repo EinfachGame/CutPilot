@@ -864,10 +864,28 @@ def mix_sound(plan, tmp):
     return sound
 
 
-def measure(path, target, cwd=None):
-    _, err = ffmpeg("-i", path, "-vn", "-af", f"loudnorm=I={target}:TP=-1.5:LRA=11:print_format=json",
+def measure(path, target, cwd=None, before="anull"):
+    _, err = ffmpeg("-i", path, "-vn", "-af", f"{before},loudnorm=I={target}:TP=-1.5:LRA=11:print_format=json",
                     "-f", "null", "-", cwd=cwd, log="info")
     return json.loads(err[err.rindex("{"):err.rindex("}") + 1])
+
+
+def loudness_chain(sound, target, tmp):
+    """Gleichmaessig auf Ziellautheit bringen. Nur einzelne harte Spitzen werden begrenzt, sonst bliebe alles leise."""
+    got = measure(sound, target, tmp)
+    if got["input_i"] == "-inf" or float(got["input_i"]) <= -69:
+        return "anull"
+    gain, most = target - float(got["input_i"]), 12 - 1.5 - float(got["input_tp"])
+    chain = ""
+    for _ in range(4):
+        gain = min(gain, most)
+        chain = (f"volume={gain:.2f}dB,aresample=192000,alimiter=limit=0.82:attack=3:release=60:level=0,"
+                 f"aresample={RATE}")
+        miss = target - float(measure(sound, target, tmp, chain)["input_i"])
+        if abs(miss) < 0.3 or gain >= most:
+            break
+        gain += miss
+    return chain
 
 
 # ---------------------------------------------------------------- Ebenen drauf
@@ -991,7 +1009,7 @@ def build_with(path, preview, replace, card):
     words = plan_words(plan)
     if plan.get("captions") and not words:
         raise Fehler("captions ist an, aber es gibt keinen erkannten Text fuer diese Stellen.")
-    preset, crf = ("ultrafast", 27) if preview else ("medium", plan["quality"])
+    preset, crf = ("ultrafast", 27) if preview else ("veryfast", plan["quality"])
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = plan["resolution"]
     need = 1e9 + plan["duration"] * w * h * float(plan["fps"]) * (0.02 if preview else 0.1)
@@ -1052,11 +1070,7 @@ def build_with(path, preview, replace, card):
         if layered:
             print("Ebenen, Texte und Effekte werden aufgelegt", file=sys.stderr, flush=True)
             picture = final_pass(plan, tmp, preset, crf, has_text)
-        got, chain = measure(sound, plan["loudness"], tmp), "anull"
-        if got["input_i"] != "-inf" and float(got["input_i"]) > -69:
-            chain = (f"loudnorm=I={plan['loudness']}:TP=-1.5:LRA=11:linear=true:measured_I={got['input_i']}"
-                     f":measured_TP={got['input_tp']}:measured_LRA={got['input_lra']}"
-                     f":measured_thresh={got['input_thresh']}:offset={got['target_offset']},aresample={RATE}")
+        chain = loudness_chain(sound, plan["loudness"], tmp)
         ffmpeg("-i", picture, "-i", sound, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", chain,
                "-c:a", "aac", "-b:a", "192k", "-ar", RATE, "-movflags", "+faststart", "-y", "fertig.mp4", cwd=tmp)
         os.replace(Path(tmp) / "fertig.mp4", out)

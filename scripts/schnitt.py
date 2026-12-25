@@ -27,9 +27,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
                    show, tool, workdir)
+import effekte as fx  # noqa: E402
 from ansicht import write_page  # noqa: E402
 from bauen import build, measure, plan_words, read_plan  # noqa: E402
-from erkennen import cut_person, find_cam, find_events, parse_area, popular, track, watch  # noqa: E402
+from erkennen import cut_person, find_cam, find_events, follow_number, parse_area, popular, track, watch  # noqa: E402
 from hoeren import get_model, hearing_test, listen, listen_brief, script_book  # noqa: E402
 from klang import NAMES, effect_file  # noqa: E402
 from kritik import critique  # noqa: E402
@@ -170,16 +171,41 @@ def cmd_bilder(a):
     show({"image": str(target), "frames": make_sheet(a.video, times, target)})
 
 
+def ruler(info, area):
+    """Messraster: Linien alle 0.1, beschriftet mit den Werten fuers ganze Bild."""
+    x, y, w, h = area
+    fine = 0.1 if min(w, h) > 0.45 else 0.05 if min(w, h) > 0.2 else 0.02
+    wide = 1400
+    high = round(wide * h * info["height"] / (w * info["width"]) / 2) * 2
+    if high > 1500:
+        wide, high = round(wide * 1500 / high / 2) * 2, 1500
+    lines, size = [], 24
+    for vertical, begin, span, full in ((True, x, w, wide), (False, y, h, high)):
+        for k in range(math.ceil(begin / fine - 1e-6), math.floor((begin + span) / fine + 1e-6) + 1):
+            at = min(full - 1, round((k * fine - begin) / span * full))
+            spot = f"{at + 4}:4" if vertical else f"4:{at + 4}"
+            lines.append(f"drawbox={at}:0:1:ih:white@0.6:fill" if vertical else f"drawbox=0:{at}:iw:1:white@0.6:fill")
+            lines.append(("x" if vertical else "y", f"{k * fine:.2f}".rstrip("0").rstrip("."), spot))
+    style = {"n": "R", "font": "Arial", "size": size, "c": "&H0000FFFF", "o": "&H00000000", "b": 1, "line": 2, "sh": 0,
+             "al": 7, "m": 0, "v": 0}
+    text = [fx.event(0, 9, "R", f"{{\\pos({t[2].replace(':', ',')})}}{t[0]} {t[1] or 0}") for t in lines if isinstance(t, tuple)]
+    folder = Path(tempfile.mkdtemp(prefix="raster-"))
+    (folder / "r.ass").write_text("\n".join([*fx.ass_head(wide, high, [style]), *text]) + "\n", encoding="utf-8")
+    return folder, f",scale={wide}:{high}," + ",".join(t for t in lines if isinstance(t, str)) + ",ass=r.ass"
+
+
 def cmd_standbild(a):
     info, t = probe(a.video), seconds(a.at)
     if t >= info["duration"]:
         raise Fehler("Diese Stelle liegt hinter dem Videoende.")
-    target = Path(a.ziel).resolve() if a.ziel else workdir(a.video) / f"standbild-{t:.1f}s.png"
+    target = Path(a.ziel).resolve() if a.ziel else workdir(a.video) / f"standbild-{t:.1f}s{'-raster' * a.raster}.png"
     target.parent.mkdir(parents=True, exist_ok=True)
     x, y, w, h = parse_area(a.bereich)
+    folder, extra = ruler(info, [x, y, w, h]) if a.raster else (None, "")
     ffmpeg("-ss", f"{t:.3f}", "-i", Path(a.video).resolve(), "-frames:v", "1", "-update", "1",
-           "-vf", f"crop=iw*{w}:ih*{h}:iw*{x}:ih*{y}",
-           "-y", target)
+           "-vf", f"crop=iw*{w}:ih*{h}:iw*{x}:ih*{y}{extra}", "-y", target, cwd=folder)
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
     show({"image": str(target)})
 
 
@@ -549,6 +575,8 @@ def cmd_rohschnitt(a):
     else:
         if not (work / "analyse.json").is_file():
             raise Fehler("Dafuer muss das Video zuerst analysiert werden.")
+        if not info["audio_tracks"]:
+            raise Fehler("Diese Aufnahme hat keinen Ton. Die Abschnitte nach bilder, momente und anzeige festlegen.")
         keep, last = [], 0.0
         for s, e in load(work / "analyse.json")["pauses"]:
             if s > last:
@@ -641,6 +669,16 @@ def cmd_momente(a):
         target = workdir(a.video) / "momente.jpg"
         end = probe(a.video)["duration"] - 0.05
         make_sheet(a.video, [min(e["t"], end) for e in result["events"][:24]], target)
+        result["image"] = str(target)
+    show(result)
+
+
+def cmd_anzeige(a):
+    result = follow_number(a.video, venv_python(), a.bereich, a.name, a.schritt)
+    if result["changes"]:
+        target = workdir(a.video) / "anzeige.jpg"
+        end = probe(a.video)["duration"] - 0.05
+        make_sheet(a.video, [min(c["t"] + 0.2, end) for c in result["changes"][:24]], target)
         result["image"] = str(target)
     show(result)
 
@@ -850,6 +888,10 @@ def main():
     s.add_argument("--bereich", help="x,y,breite,hoehe von 0 bis 1")
     s.add_argument("--schritt", type=float, help="Sekunden zwischen zwei Bildern")
     s.add_argument("--treffer", type=float, default=0.72, help="Aehnlichkeit zur Vorlage")
+    s = add("anzeige", cmd_anzeige, "Zahl in der Spielanzeige verfolgen, z. B. Platz oder Leben")
+    s.add_argument("--bereich", required=True, help="x,y,breite,hoehe von 0 bis 1, eng um die Zahl")
+    s.add_argument("--name", default="Zahl", help="z. B. Platz")
+    s.add_argument("--schritt", type=float, help="Sekunden zwischen zwei Bildern")
     s = add("beliebt", cmd_beliebt, "Oft wiederholte Stellen eines YouTube-Videos", False)
     s.add_argument("link", nargs="?")
     s.add_argument("--datei", help="gespeicherte Angaben statt Link")
@@ -945,6 +987,7 @@ def main():
     s = add("standbild", cmd_standbild, "Ein Bild in voller Groesse")
     s.add_argument("--at", required=True)
     s.add_argument("--bereich", help="nur dieser Ausschnitt: x,y,breite,hoehe")
+    s.add_argument("--raster", action="store_true", help="Messraster zum Ablesen von Koordinaten")
     s.add_argument("--ziel")
     s = add("laden", cmd_laden, "Datei von ElevenLabs speichern", False)
     s.add_argument("link")

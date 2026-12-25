@@ -18,7 +18,7 @@ import bauen  # noqa: E402
 import effekte as fx  # noqa: E402
 import klang  # noqa: E402
 import looks  # noqa: E402
-from basis import tool  # noqa: E402
+from basis import HOME, tool  # noqa: E402
 
 bad = []
 
@@ -133,6 +133,11 @@ def main(box):
         "box": "#C8102E", "animation": "pop", "emphasis": ["Burg"]}))
     check("Leuchten behaelt die Farben", lambda: true_colors(box, render))
     check("Kasten waechst mittig mit", lambda: centered(box, render))
+    check("Messraster", lambda: Path(cli("standbild", video, "--at", 2, "--raster", "--bereich", ".5,.5,.3,.3")["image"]).is_file())
+    check("Lautheit trotz grosser Unterschiede", lambda: loud_enough(box, render))
+    if (HOME / "venv").is_dir():
+        check("Zahl in der Anzeige", lambda: number_read(box))
+        check("Verfolgen", lambda: followed(box))
     check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
     check("Takt", lambda: beat(box))
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
@@ -147,6 +152,33 @@ def main(box):
     check("Original bleibt geschuetzt", lambda: (box / "o.json").write_text(json.dumps(
         {"format": "long", "output": str(video), "segments": [clip(0, 1)]})) and cli("schneiden", box / "o.json", "--ersetzen", fail=True))
     check("Bild und Ton bleiben gleich", lambda: in_sync(box))
+
+
+def loud_enough(box, render):
+    """Leise Stelle, dann harte Schlaege: genau hier regelt loudnorm sonst falsch."""
+    ff("-f", "lavfi", "-i", "aevalsrc='if(lt(t,10),0.05,0.9*exp(-30*mod(t,0.5)))*sin(2*PI*200*t)':d=20", box / "hart.wav")
+    good = render("laut", [{"background": "#204060", "duration": 20}], music={"file": "hart.wav", "volume_db": 0})
+    loud = float(cli("pruefen", box / "laut.json")["loudness_lufs"])
+    return good if good is not True else abs(loud + 14) < .6 or f"{loud} statt -14"
+
+
+def number_read(box):
+    ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12", "-vf",
+       "drawbox=x=30:y=300:w=80:h=40:c=black@0.5:t=fill,drawtext=text='%{eif\\:20-floor(t/4)*3\\:d}':fontsize=32:fontcolor=white:borderw=3:x=40:y=306",
+       "-c:v", "libx264", "-preset", "ultrafast", box / "leben.mp4")
+    got = cli("anzeige", box / "leben.mp4", "--bereich", ".05,.83,.11,.12", "--name", "Leben")
+    return [(c["from"], c["to"]) for c in got["changes"]] == [(20, 17), (17, 14)] or str(got["changes"])
+
+
+def followed(box):
+    """Ein Klotz faehrt nach rechts und wird kurz von einem groesseren gestreift."""
+    ff("-f", "lavfi", "-i", "testsrc2=s=60x60:r=30:d=4", "-f", "lavfi", "-i", "color=0x406040:s=640x360:r=30:d=4",
+       "-f", "lavfi", "-i", "color=0x2040C0:s=140x140:r=30:d=4", "-filter_complex",
+       "[1][0]overlay=x=100+80*t:y=150[a];[a][2]overlay=x=640-220*t:y=205", "-c:v", "libx264", "-preset", "ultrafast", box / "fahrt.mp4")
+    got = cli("verfolgen", box / "fahrt.mp4", "--von", 0, "--bis", 3.8, "--bereich", ".156,.416,.094,.167", "--name", "klotz")
+    last = json.loads(Path(got["track"]).read_text(encoding="utf-8"))["points"][-1]
+    middle = (100 + 80 * last[0] + 30) / 640
+    return last[0] > 3.5 and abs(last[1] - middle) < .05 and last[3] < .15 or f"{last}, erwartet {middle:.2f}"
 
 
 def pixels(video, at):
@@ -173,7 +205,7 @@ def centered(box, render):
 
 
 def beat(box):
-    ff("-f", "lavfi", "-i", "aevalsrc='0.8*sin(2*PI*80*t)*exp(-18*mod(t,0.5))':d=20", box / "takt.wav")
+    ff("-f", "lavfi", "-i", "aevalsrc='0.8*sin(2*PI*80*t)*exp(-30*mod(t,0.5))':d=20", box / "takt.wav")
     found = cli("takt", box / "takt.wav")
     off = max(abs(b * 2 - round(b * 2)) / 2 for b in found["beats"])
     return True if abs(found["bpm"] - 120) < 0.5 and off < 0.04 else f"{found['bpm']} bpm, {off * 1000:.0f} ms daneben"

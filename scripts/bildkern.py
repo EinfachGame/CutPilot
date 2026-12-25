@@ -243,6 +243,50 @@ def match_events(job):
 
 # ------------------------------------------------------------ Verfolgen
 
+def read_number(job):
+    """Liest eine Zahl an fester Stelle, z. B. Platz, Leben, Punkte."""
+    import logging
+    logging.disable(logging.WARNING)
+    from rapidocr import RapidOCR
+    engine = RapidOCR(params={"Global.use_cls": False})
+    x, y, w, h = job["area"]
+    px, py = max(8, round(w * job["width"])), max(8, round(h * job["height"]))
+    tall = 96
+    wide = max(48, round(px * tall / py / 2) * 2)
+    size = wide * tall * 3
+    cmd = [job["ffmpeg"], "-v", "error", "-nostdin", "-i", job["video"], "-an", "-vf",
+           f"fps=1/{job['step']}:start_time=0:round=down,crop={px}:{py}:{round(x * job['width'])}:{round(y * job['height'])},"
+           f"scale={wide}:{tall}:flags=bicubic", "-f", "rawvideo", "-pix_fmt", "bgr24", "-"]
+    seen, sheet = [], []
+
+    def look(img):
+        """Mehrere Ansichten, die Mehrheit gewinnt: Der Hintergrund hinter der Zahl wechselt staendig."""
+        votes = {}
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        bright = cv2.cvtColor(255 - cv2.inRange(gray, 200, 255), cv2.COLOR_GRAY2BGR)
+        edge = cv2.copyMakeBorder(img, 8, 8, 24, 24, cv2.BORDER_REPLICATE)
+        for view in (edge, cv2.copyMakeBorder(bright, 8, 8, 24, 24, cv2.BORDER_CONSTANT, value=(255, 255, 255))):
+            got = engine(view, use_det=False, use_cls=False, use_rec=True)
+            for text, sure in zip(got.txts or (), got.scores or ()):
+                text = re.sub(r"(?<=\d)[.,'](?=\d{3}(\D|$))", "", text)
+                found = re.search(r"\d+", text)
+                if found and sure >= 0.7:
+                    votes[int(found.group())] = votes.get(int(found.group()), 0) + float(sure)
+        return max(votes, key=votes.get) if votes else None
+
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size) as p:
+        i = 0
+        while True:
+            raw = p.stdout.read(size)
+            if len(raw) < size:
+                break
+            img = np.frombuffer(raw, np.uint8).reshape(tall, wide, 3)
+            seen.append([round(i * job["step"], 3), look(img)])
+            sheet.append(img)
+            i += 1
+    return {"seen": seen}
+
+
 def patch_of(img, box):
     x, y, w, h = (int(v) for v in box)
     part = img[max(0, y):y + h, max(0, x):x + w]
@@ -383,6 +427,6 @@ def cut_out(job):
 if __name__ == "__main__":
     with open(sys.argv[2], encoding="utf-8") as f:
         task = json.load(f)
-    answer = {"gesicht": face_camera, "schrift": read_events, "vorlage": match_events, "spur": follow_object, "freistellen": cut_out}[sys.argv[1]](task)
+    answer = {"gesicht": face_camera, "schrift": read_events, "zahl": read_number, "vorlage": match_events, "spur": follow_object, "freistellen": cut_out}[sys.argv[1]](task)
     with open(sys.argv[3], "w", encoding="utf-8") as f:
         json.dump(answer, f, ensure_ascii=False)
