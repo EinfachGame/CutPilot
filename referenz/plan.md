@@ -23,9 +23,12 @@ Eine JSON-Datei. Pfade gelten ab dem Ordner des Plans, sicherer sind ganze Pfade
 | `quality` | 10 bis 32, kleiner ist besser und größer als Datei. Standard 18 |
 | `codec` | `h264` (Standard) oder `h265` |
 | `captions` | Untertitel ins Bild. Braucht vorher `text`. Eine `.srt` entsteht immer, wenn Text da ist |
-| `caption_style` | `font`, `size`, `color`, `outline`, `box`, `highlight` (Farbe fürs gesprochene Wort), `uppercase`, `words`, `bottom` (Abstand von unten), `animation` (`none`, `pop`) |
+| `caption_style` | `font`, `size`, `color`, `outline`, `box`, `highlight` (Farbe fürs gesprochene Wort), `uppercase`, `words`, `bottom` (Abstand von unten), `animation` (`none`, `pop`, `build`: Wörter erscheinen beim Sprechen), `emphasis` (Liste wichtiger Wörter), `emphasis_color`, `emphasis_scale`, `emphasis_numbers`, `stack` (untereinander) |
 | `replace` | falsch erkannte Wörter: `{"Mindcraft": "Minecraft"}` |
 | `loudness` | Lautheit, Standard -14 |
+| `look` | fertiger Stil: `ruhig`, `gaming`, `kino`, `retro` oder eigener. Eigene Angaben im Plan gehen vor |
+| `jump_zoom` | 1.05 bis 1.15: jeder zweite Schnitt in derselben Aufnahme etwas größer |
+| `outro` | Abspann: Text oder `{"text":"Bis morgen!","duration":8,"background":"#101418"}` |
 | `music`, `sounds`, `overlays`, `texts`, `effects`, `progress_bar` | siehe `effekte.md` |
 
 ## Abschnitte (`segments`)
@@ -38,12 +41,13 @@ Sie laufen in dieser Reihenfolge. Genau eine Quelle je Abschnitt:
 
 | Angabe | Bedeutung |
 |---|---|
-| `speed` | 0.1 bis 20. `smooth_slowmo: true` rechnet Zwischenbilder, sehr langsam, nur für kurze Stellen |
+| `speed` | 0.1 bis 20. `smooth_slowmo: true` rechnet Zwischenbilder: nur bei zu wenig Bildern nötig, langsam und bei schnellen Bewegungen verschmiert |
 | `reverse` | rückwärts, bis 30 Sekunden |
 | `layout` | `fit` ganz sichtbar, `crop` füllt das Bild, `blur` ganz sichtbar vor unscharfem Hintergrund, `split` Facecam oben und Spiel unten. Standard: quer `fit`, sonst `crop` |
 | `x`, `y`, `zoom` | fester Ausschnitt im Original: Mitte und Vergrößerung |
 | `follow` | bewegter Ausschnitt bei `crop` und `split`: `[{"t":0,"x":0.3},{"t":2,"x":0.7}]` |
 | `cam`, `cam_height` | nur `split`: Bereich der Facecam im Original und Höhe des oberen Teils (0.35) |
+| `moments` | fertige Effekt-Pakete statt `camera`, siehe `effekte.md` |
 | `camera` | Zoom-Fahrt, siehe `effekte.md` |
 | `effects`, `audio_effects` | siehe `effekte.md` |
 | `transition` | Übergang vom vorigen Abschnitt: `"fade"` oder `{"type":"wipeleft","duration":0.4}`. Beide überlappen, das Video wird um die Dauer kürzer |

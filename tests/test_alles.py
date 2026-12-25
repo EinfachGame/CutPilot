@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Baut kleine Testvideos und probiert jede Funktion einmal aus.
+
+Aufruf: python3 tests/test_alles.py
+"""
+import array
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "scripts"))
+import bauen  # noqa: E402
+import effekte as fx  # noqa: E402
+import klang  # noqa: E402
+import looks  # noqa: E402
+from basis import tool  # noqa: E402
+
+bad = []
+
+
+def ff(*args):
+    return subprocess.run([tool("ffmpeg"), "-v", "error", "-y", *map(str, args)], check=True, stdout=subprocess.PIPE).stdout
+
+
+def cli(*args, fail=False):
+    p = subprocess.run([sys.executable, "-B", str(ROOT / "scripts" / "schnitt.py"), *map(str, args)],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = p.stderr.decode("utf-8", "replace")
+    if fail:
+        return p.returncode == 1 and "FEHLER" in err and "Traceback" not in err
+    if p.returncode:
+        raise RuntimeError(err[-900:])
+    return json.loads(p.stdout)
+
+
+def check(name, run):
+    try:
+        ok = run()
+        note = "" if ok in (True, None) else f" ({ok})"
+        ok = ok in (True, None)
+    except Exception as e:  # der Bericht soll alle Fehler zeigen
+        ok, note = False, f" ({e})"
+    print(("ok    " if ok else "FEHLT ") + name + note, flush=True)
+    if not ok:
+        bad.append(name)
+
+
+def main(box):
+    video, words = box / "Größe & Test's Video.mp4", box / "ton.srt"
+    ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=20", "-f", "lavfi", "-i", "sine=440:d=20",
+       "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", video)
+    ff("-f", "lavfi", "-i", "color=0x00FF00:s=320x180:r=30:d=4,drawbox=x=100:y=40:w=100:h=100:c=red:t=fill",
+       "-f", "lavfi", "-i", "sine=700:d=4", "-c:v", "libx264", "-pix_fmt", "yuv420p", box / "green.mp4")
+    ff("-f", "lavfi", "-i", "testsrc=s=300x200", "-frames:v", "1", box / "foto.png")
+    ff("-f", "lavfi", "-i", "sine=220:d=5", box / "musik.wav")
+    (box / "look.cube").write_text("LUT_3D_SIZE 2\n" + "".join(
+        f"{r} {g * 0.9} {b * 0.7}\n" for b in (0, 1) for g in (0, 1) for r in (0, 1)))
+    words.write_text("1\n00:00:01,000 --> 00:00:04,000\nHeute bauen wir eine Burg mit 100 Türmen\n\n"
+                     "2\n00:00:06,000 --> 00:00:09,000\nHeute bauen wir eine Burg mit 100 Türmen aus Stein\n", encoding="utf-8")
+    small = {"resolution": [320, 180], "fps": 30}
+
+    def render(name, segments, **more):
+        plan = {"format": "long", **small, "output": f"{name}.mp4", "segments": segments, **more}
+        if plan["format"] != "long":
+            plan["resolution"] = [180, 320]
+        path = box / f"{name}.json"
+        path.write_text(json.dumps(plan), encoding="utf-8")
+        cli("schneiden", path, "--ersetzen")
+        found = cli("pruefen", path)["problems"]
+        if found != "keine gefunden":
+            return "; ".join(found)
+        noise = subprocess.run([tool("ffmpeg"), "-v", "error", "-i", str(box / f"{name}.mp4"), "-f", "null", "-"],
+                               stderr=subprocess.PIPE).stderr
+        return noise.decode()[:200] or True
+
+    def clip(start, end, **more):
+        return {"source": str(video), "start": start, "end": end, **more}
+
+    extra = {"lut": {"file": "look.cube"}, "hide": {"area": [.2, .2, .3, .3]}, "spotlight": {"area": [.3, .3, .4, .4]}}
+    check("analyse", lambda: cli("analyse", video)["duration"] == 20)
+    check("text uebernehmen", lambda: cli("text", video, "--importieren", words)["words"] == 18)
+    check("suche", lambda: cli("suche", video, "burg")["found"] == 2)
+    check("doppelt", lambda: cli("doppelt", video)["repeated"] == 1)
+    check("bilder", lambda: len(cli("bilder", video, "--anzahl", 3)["frames"]) == 3)
+    check("rohschnitt", lambda: cli("rohschnitt", video, "--nach", "sprache")["segments"] == 2)
+    check(f"{len(fx.SIMPLE) + len(fx.SPECIAL)} Bildeffekte", lambda: render("effekte", [
+        clip(3, 3.8, effects=[{"type": k, "from": .1, "to": .6, **extra.get(k, {})}]) for k in [*fx.SIMPLE, *fx.SPECIAL]]))
+    check(f"{len(bauen.TRANSITIONS)} Uebergaenge", lambda: render("uebergaenge", [clip(1, 2)] + [
+        clip(2 + i % 15, 3 + i % 15, transition={"type": t, "duration": .3}) for i, t in enumerate(sorted(bauen.TRANSITIONS))]))
+    check(f"{len(fx.SOUND_FX)} Ton-Effekte", lambda: render("ton", [
+        clip(2, 3, audio_effects=[{"type": k}]) for k in fx.SOUND_FX]))
+    check(f"{len(klang.NAMES)} eingebaute Sounds", lambda: render("sounds", [clip(0, 15)], sounds=[
+        {"file": f"sfx:{n}", "at": i, "volume_db": -6} for i, n in enumerate(klang.NAMES)]))
+    check("Tempo, Standbild, rueckwaerts, Foto, Farbe", lambda: render("tempo", [
+        clip(0, 4, speed=4), clip(4, 5, speed=.5), clip(5, 6, speed=.5, smooth_slowmo=True),
+        {"source": str(video), "start": 6, "freeze": 1}, clip(7, 8, reverse=True), clip(8, 9, stabilize=True),
+        {"image": "foto.png", "duration": 1}, {"background": "#204060", "duration": 1, "text": "Text"}]))
+    check("Ebenen, Texte, Musik, Balken, h265", lambda: render("ebenen", [
+        clip(0, 5, camera=[{"t": 0}, {"t": 1, "focus": [.6, .6, .3, .3]}, {"t": 2, "zoom": 1.5, "rotate": 10}])],
+        codec="h265", captions=True, progress_bar=True, music={"file": "musik.wav"}, overlays=[
+            {"file": "green.mp4", "at": 1, "remove_color": "#00FF00", "enter": "slide_left", "leave": "fade", "volume_db": -10},
+            {"file": str(video), "start": 3, "at": 1, "duration": 2, "shape": "circle", "border": .01, "crop": [.5, .5, .3, .5]},
+            {"file": "foto.png", "at": 2, "duration": 2, "shape": "rounded", "rotate": 9, "opacity": .8,
+             "path": [{"t": 0, "x": .2}, {"t": 1, "x": .7}]},
+            {"file": "foto.png", "at": 3, "duration": 1, "fill": True, "blend": "screen"}],
+        texts=[{"text": "Test {ä}", "at": i * .5, "duration": 1, "animation": a} for i, a in enumerate(fx.ANIMATIONS)]
+        + [{"shape": s, "at": 1, "rotate": 20} for s in fx.SHAPES] + [{"text": "Noch #", "count": [5, 0], "at": 1, "box": "#000000"}]))
+    for name in looks.look_files():
+        check(f"Look {name} mit allen Momenten", lambda name=name: render(f"look-{name}", [
+            clip(i * 3, i * 3 + 2.9, moments=[{"type": m, "t": .2, "text": "Ja"}]) for i, m in enumerate(looks.MOMENTS)],
+            look=name, captions=True, outro={"text": "Ende", "duration": 1}, jump_zoom=1.1))
+    check("Short mit allen Layouts", lambda: render("short", [
+        clip(1, 3, follow=[{"t": 0, "x": .2}, {"t": 1, "x": .8}]), clip(3, 5, layout="split", cam=[.6, .6, .3, .3]),
+        clip(5, 7, layout="blur"), clip(7, 9, layout="fit")], format="short", captions=True,
+        caption_style={"stack": True, "animation": "build", "emphasis": ["Burg"], "emphasis_numbers": True}))
+    check("Fassungen", lambda: len(cli("fassungen", box / "short.json", "long", "square", "portrait")) == 3)
+    check("Kritik", lambda: "notes" in cli("kritik", box / "short.json"))
+    check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
+    check("Fehler werden verstaendlich gemeldet", lambda: all([
+        cli("analyse", box / "fehlt.mp4", fail=True), cli("bilder", video, "--at", 99, fail=True),
+        cli("laden", "https://example.com/a.mp3", box / "a.mp3", fail=True)]))
+    check("Original bleibt geschuetzt", lambda: (box / "o.json").write_text(json.dumps(
+        {"format": "long", "output": str(video), "segments": [clip(0, 1)]})) and cli("schneiden", box / "o.json", "--ersetzen", fail=True))
+    check("Bild und Ton bleiben gleich", lambda: in_sync(box))
+
+
+def in_sync(box):
+    ff("-f", "lavfi", "-i", "color=black:s=160x90:r=60000/1001:d=120,drawbox=c=white:t=fill:enable='lt(mod(t,2),0.05)'",
+       "-f", "lavfi", "-i", "aevalsrc='if(lt(mod(t,2),0.05),0.8*sin(2*PI*1000*t),0)':d=120",
+       "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", box / "blitz.mp4")
+    (box / "sync.json").write_text(json.dumps({"format": "long", "resolution": [160, 128], "output": "sync.mp4", "segments": [
+        {"source": "blitz.mp4", "start": i * 2 + 1.513, "end": i * 2 + 2.777} for i in range(55)]}))
+    cli("schneiden", box / "sync.json")
+    light = ff("-i", box / "sync.mp4", "-vf", "crop=iw:20:0:54,scale=1:1,format=gray", "-f", "rawvideo", "-")
+    sound = array.array("h", ff("-i", box / "sync.mp4", "-ac", "1", "-ar", "8000", "-f", "s16le", "-"))
+    seen = [i * 1001 / 60000 for i in range(1, len(light)) if light[i] > 120 >= light[i - 1]]
+    heard, last = [], -9.0
+    for i, x in enumerate(sound):
+        if abs(x) > 3000:
+            if i / 8000 - last > .3:
+                heard.append(i / 8000)
+            last = i / 8000
+    worst = max(abs(a - b) for a, b in zip(seen, heard))
+    return True if len(seen) == len(heard) == 55 and worst < 0.03 else f"{len(seen)}/{len(heard)}, {worst * 1000:.0f} ms"
+
+
+if __name__ == "__main__":
+    version = subprocess.run([tool("ffmpeg"), "-version"], stdout=subprocess.PIPE).stdout.decode()
+    print("FFmpeg", re.split(r"\s", version)[2])
+    with tempfile.TemporaryDirectory() as folder:
+        main(Path(folder))
+    print("Alles in Ordnung." if not bad else f"{len(bad)} Probleme: {', '.join(bad)}")
+    sys.exit(bool(bad))

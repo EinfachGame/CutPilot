@@ -1,0 +1,14 @@
+{
+  "beschreibung": "Breite Balken, warme Farben, ruhige Fahrten",
+  "caption_style": { "color": "#F4EBD9", "size": 0.045, "bottom": 0.14 },
+  "text_style": { "color": "#F4EBD9", "animation": "fade", "size": 0.06 },
+  "effects": [
+    { "type": "temperature", "kelvin": 5000 },
+    { "type": "color", "contrast": 1.08, "saturation": 0.9 },
+    { "type": "vignette", "strength": 0.35 },
+    { "type": "cinema_bars", "size": 0.1 }
+  ],
+  "music_volume_db": -18,
+  "moment": { "zoom": 1.4, "shake": 0, "flash": 0 },
+  "outro": { "background": "#0B0A08", "color": "#F4EBD9" }
+}

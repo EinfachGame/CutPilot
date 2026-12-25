@@ -6,11 +6,15 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 
 - Langvideos, hochkante Shorts und quadratische Videos
 - Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
+- Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
+- Vier fertige Looks (`ruhig`, `gaming`, `kino`, `retro`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
+- Ein Schnitt, mehrere Formate: quer, hochkant, quadratisch
+- Prüfung des Schnittplans vor dem Bauen, etwa auf Schnitte mitten im Wort
 - Zoom-Fahrten auf Facecam oder Details, Wackeln, Drehen, Zeitlupe, Zeitraffer, Standbild, rückwärts
 - 24 Bildeffekte, 36 Übergänge, Farb-Looks, Bereiche verdecken
 - Bild-im-Bild, Greenscreen, Fotos, Texte mit Animation, Pfeile, Kreise, Zähler, Fortschrittsbalken
-- Untertitel mit Wortzeiten, dazu eine `.srt`-Datei und Kapitel für YouTube
-- Soundeffekte, Sprecherstimmen, Musik, Ton-Effekte, gleichmäßige Lautstärke
+- Untertitel mit Wortzeiten, hervorgehobenen Wörtern und Animation, dazu eine `.srt`-Datei und Kapitel für YouTube
+- 14 eingebaute Soundeffekte, eigene Sounds, Sprecherstimmen, Musik, Ton-Effekte, gleichmäßige Lautstärke
 - Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
 - Schnitte als XML für Premiere und DaVinci Resolve
 
@@ -40,6 +44,7 @@ Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Fü
 /videoschnitt:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
 /videoschnitt:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
 /videoschnitt:elevenlabs Soundeffekt bei jedem Zoom
+/videoschnitt:automatik D:\Aufnahmen shorts 3
 /videoschnitt:stil Zooms nur auf Reaktionen
 ```
 
@@ -57,5 +62,8 @@ Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKI
 |---|---|
 | `skills/` | Anleitungen für Claude |
 | `referenz/` | alle Angaben für Schnittplan und Effekte |
+| `looks/` | fertige Stile |
 | `scripts/` | das Schnittprogramm in Python |
+| `tests/` | Selbsttest: `python3 tests/test_alles.py` |
+| `modelle/` | Gesichtserkennung YuNet (MIT-Lizenz, siehe Datei daneben) |
 | `.mcp.json` | Zugang zu ElevenLabs |

@@ -46,7 +46,7 @@ Die Beschreibungen der geladenen Werkzeuge gehen vor, Namen und Angaben können 
 
 **Sprecherstimme:** Text zuerst zeigen und bestätigen lassen. Etwa 2,3 Wörter pro Sekunde, passend zur Länge der Stelle. Eintrag mit `"duck": true`. Für Untertitel `text ton/01.mp3 --lang de` ausführen und `"captions": true` setzen. Keine echten Personen nachmachen, außer die Person nutzt ihre eigene Stimme.
 
-**Soundeffekte:** kurz und sparsam, genau auf den Moment. Zeitpunkt mit `bilder --at` bestimmen. Lautstärke meist zwischen -14 und -6 dB.
+**Soundeffekte:** Zuerst schauen, ob ein eingebauter reicht (`sfx`), der kostet nichts. Sonst erzeugen: kurz und sparsam, genau auf den Moment. Zeitpunkt mit `bilder --at` bestimmen. Lautstärke meist zwischen -14 und -6 dB.
 
 **Musik:** Länge und Stimmung vorgeben, ohne Gesang, wenn gesprochen wird. Unter `music` eintragen. Für Schnitte auf den Beat danach `takt` benutzen.
 

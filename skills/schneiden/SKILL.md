@@ -29,8 +29,14 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
 | `szenen VIDEO` | Szenenwechsel |
 | `rohschnitt VIDEO --nach sprache` | Plan ohne lange Pausen als Startpunkt |
+| `facecam VIDEO` | findet die Facecam und zeichnet sie zur Kontrolle ein |
+| `momente VIDEO --spiel minecraft` | Siege, Kills, Tode an der Einblendung erkennen |
+| `beliebt YOUTUBE-LINK` | Stellen, die Zuschauer oft wiederholen |
 | `takt MUSIK` | Schläge für Schnitte auf den Beat |
 | `sync VIDEO1 VIDEO2` | Versatz zweier Aufnahmen vom selben Moment |
+| `looks`, `sfx` | fertige Looks und eingebaute Soundeffekte |
+| `kritik PLAN` | prüft den Plan wie ein Cutter, dauert Sekunden |
+| `fassungen PLAN short square` | rechnet einen Plan auf andere Formate um |
 | `schneiden PLAN --vorschau` | schnelle kleine Vorschau |
 | `schneiden PLAN` | fertiges Video |
 | `pruefen PLAN` | Endkontrolle mit Übersichtsbild |
@@ -47,13 +53,14 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 
 1. **Verstehen.** Fehlt die Videodatei oder das Ziel, genau eine Frage stellen. Sonst sinnvoll annehmen und in einem Satz sagen. Hochkant bis 3 Minuten: weiter mit dem Skill `shorts`. Querformat: Skill `langvideo`. Stimme, Soundeffekte oder Musik erzeugen: Skill `elevenlabs`.
 2. **Sichten.** `analyse`, dann `text`. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente und Szenenwechsel.
-3. **Facecam suchen.** Auf einem Standbild nachsehen, ob es eine gibt und wo. Position als `[x, y, breite, höhe]` von 0 bis 1 merken. Gibt es keine, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
+3. **Facecam suchen.** `facecam` ausführen und das Kontrollbild ansehen. `cam` ist der Bereich für `split` und `focus`. Stehen Seiten unter `guessed_edges`, dort genau hinsehen und korrigieren. Ein gefundenes Gesicht kann auch eine Spielfigur sein. Gibt es keine Facecam, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
 4. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
-5. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
-6. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
-7. **Übergeben.** Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du siehst Bilder und liest Text, hörst den Ton aber nicht.
+5. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
+6. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
+7. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
+8. **Übergeben.** Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du siehst Bilder und liest Text, hörst den Ton aber nicht.
 
-Lange Videos brauchen lange. `schneiden` über einer Minute Ergebnis im Hintergrund starten und warten, nicht doppelt starten.
+Lange Videos brauchen lange. `schneiden` über einer Minute Ergebnis im Hintergrund starten und warten, nicht doppelt starten. Unveränderte Abschnitte werden beim nächsten Mal aus `zwischenspeicher` geholt, Korrekturen gehen deshalb schnell.
 
 ## Änderungswünsche
 
@@ -65,6 +72,9 @@ Nur das ändern, was gesagt wurde, im selben Plan. Vor größeren Umbauten den P
 - Ohne anderen Wunsch: wenige Effekte, meist harte Schnitte, Untertitel schlicht.
 - Mitten im Wort nie schneiden. Vor dem ersten Wort etwa 0,1 s, nach dem letzten etwa 0,2 s Luft lassen.
 - Pausen nicht blind entfernen. Spannung, Reaktion und Spielgeschehen brauchen Zeit.
+- Nach dem ersten Entwurf selbst durchsehen: Was würde ein Zuschauer überspringen? Das kürzen, dann erst verzieren.
+- Übersicht hilft mehr als Tempo: Bei jedem Schnitt muss klar sein, wo man ist und worauf man schauen soll.
+- Bei schnellen Bewegungen in dichten Abständen Bilder holen (etwa alle 0,3 s), um den genauen Moment zu treffen.
 - Fremde Musik, Clips und Bilder nur nehmen, wenn die Person sie liefert, und auf Rechte hinweisen, wenn sie erkennbar fremd sind.
 - Namen, Adressen, Passwörter, Mails oder private Chats im Bild mit `hide` verdecken und das melden.
 

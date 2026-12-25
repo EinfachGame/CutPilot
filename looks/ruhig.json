@@ -1,0 +1,8 @@
+{
+  "beschreibung": "Schlicht, wenige Effekte, weiße Untertitel",
+  "caption_style": { "color": "#FFFFFF", "outline": "#000000" },
+  "text_style": { "color": "#FFFFFF", "animation": "fade", "size": 0.07 },
+  "music_volume_db": -24,
+  "moment": { "zoom": 1.6, "shake": 0, "flash": 0 },
+  "outro": { "background": "#101418", "color": "#FFFFFF" }
+}

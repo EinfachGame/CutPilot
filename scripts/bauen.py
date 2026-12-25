@@ -1,5 +1,6 @@
 """Liest einen Schnittplan, prueft ihn und baut daraus das fertige Video."""
 import array
+import hashlib
 import json
 import math
 import os
@@ -11,16 +12,19 @@ import wave
 from pathlib import Path
 
 import effekte as fx
-from basis import RATE, Fehler, clock, ffmpeg, load, nice_fps, probe, seconds, workdir
+from basis import RATE, Fehler, clock, ffmpeg, graph_option, load, nice_fps, probe, seconds, workdir
 from effekte import f, number, only
+from klang import effect_file
+from looks import expand
 
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
 PLAN_KEYS = {"format", "output", "segments", "captions", "caption_style", "fps", "resolution", "replace",
-             "music", "sounds", "overlays", "texts", "effects", "progress_bar", "loudness", "quality", "codec"}
+             "music", "sounds", "overlays", "texts", "effects", "progress_bar", "loudness", "quality", "codec",
+             "look", "outro", "jump_zoom"}
 SEGMENT_KEYS = {"source", "image", "background", "start", "end", "duration", "speed", "zoom", "x", "y", "follow",
                 "layout", "cam", "cam_height", "camera", "effects", "stabilize", "smooth_slowmo", "reverse",
                 "freeze", "transition", "fade_in", "fade_out", "track", "audio", "mute", "volume_db",
-                "audio_effects", "text", "chapter", "captions"}
+                "audio_effects", "text", "chapter", "captions", "moments"}
 TRANSITIONS = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
                "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "smoothup",
                "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop", "zoomin", "pixelize",
@@ -44,7 +48,7 @@ def read_plan(path, preview=False):
     if not isinstance(raw, dict) or not isinstance(raw.get("segments"), list) or not raw["segments"]:
         raise Fehler("Der Plan hat keine Abschnitte (segments).")
     only(raw, PLAN_KEYS, "Plan")
-    plan = Plan(raw)
+    plan = Plan(expand(raw))
     if plan.get("format") not in FORMATS:
         raise Fehler(f"format ist {', '.join(FORMATS)}.")
     if not plan.get("output") or Path(plan["output"]).suffix.lower() != ".mp4":
@@ -63,9 +67,14 @@ def read_plan(path, preview=False):
     if plan.setdefault("codec", "h264") not in ("h264", "h265"):
         raise Fehler("codec ist h264 oder h265.")
 
-    first_video = None
+    first_video, jump, near = None, number(plan.get("jump_zoom", 1), "jump_zoom", 1, 1.5), False
     for i, seg in enumerate(plan["segments"], 1):
         read_segment(plan, seg, i, base)
+        # Spruenge in derselben Aufnahme wirken gewollt, wenn sich die Groesse aendert
+        before = plan["segments"][i - 2] if i > 1 else None
+        near = not near if before and before["file"] == seg["file"] and seg["kind"] == "video" else False
+        if near and jump > 1 and seg["zoom"] == 1 and not seg.get("camera") and not seg.get("follow"):
+            seg["zoom"] = jump
         if first_video is None and seg["kind"] == "video":
             first_video = plan.info(seg["file"])
     rate = plan.get("fps", min(first_video["fps"], 60) if first_video else 30)
@@ -119,6 +128,8 @@ def read_plan(path, preview=False):
 
 
 def existing(base, name, where):
+    if str(name).startswith("sfx:"):
+        return effect_file(str(name)[4:])
     path = (base / str(name)).resolve()
     if not path.is_file():
         raise Fehler(f"{where}: Datei nicht gefunden: {path}")
@@ -218,7 +229,7 @@ def place(plan, item, where, length=None):
         raise Fehler(f"{where}: beginnt erst nach dem Videoende ({clock(plan['duration'])}).")
     item["cut_off"] = item["end"] > plan["duration"] + 0.2
     item["end"] = min(item["end"], plan["duration"])
-    if item["end"] - item["at"] < 0.03:
+    if item["end"] - item["at"] < 0.01:
         raise Fehler(f"{where}: ist zu kurz oder endet vor dem Anfang.")
 
 
@@ -345,25 +356,38 @@ def groups(words, most):
 
 
 def caption_events(plan, words, st):
-    w, h = plan["resolution"]
     out, all_groups = [], list(groups(words, int(number(st["words"], "caption_style.words", 1, 20))))
     main = fx.ass_color(st["color"], "caption_style.color")
+    strong = fx.ass_color(st["emphasis_color"], "caption_style.emphasis_color")
+    lit = fx.ass_color(st["highlight"], "caption_style.highlight") if st["highlight"] else None
+    big = round(100 * number(st["emphasis_scale"], "caption_style.emphasis_scale", 1, 2.5))
+    wanted = {re.sub(r"\W+", "", str(w).lower()) for w in st["emphasis"]}
+    gap = r"\N" if st["stack"] else " "
+
+    def show(word, active, hidden):
+        text = fx.ass_text(word["w"].upper() if st["uppercase"] else word["w"])
+        bare = re.sub(r"\W+", "", word["w"].lower())
+        heavy = bare in wanted or (st["emphasis_numbers"] and any(c.isdigit() for c in bare))
+        tags = ("\\alpha&HFF&" if hidden else "") + (f"\\fscx{big}\\fscy{big}\\1c{strong}&" if heavy else "")
+        if active and lit and not heavy:
+            tags += f"\\1c{lit}&"
+        if not tags:
+            return text
+        back = ("\\alpha&H00&" if hidden else "") + ("\\fscx100\\fscy100" if heavy else "") + f"\\1c{main}&"
+        return f"{{{tags}}}{text}{{{back}}}"
+
+    pop = "{\\fscx80\\fscy80\\t(0,90,\\fscx106\\fscy106)\\t(90,150,\\fscx100\\fscy100)}"
     for i, g in enumerate(all_groups):
         following = all_groups[i + 1][0]["s"] if i + 1 < len(all_groups) else plan["duration"]
         end = min(g[-1]["e"] + 0.25, max(following, g[0]["s"] + 0.05), plan["duration"])
-        shown = [fx.ass_text(x["w"].upper() if st["uppercase"] else x["w"]) for x in g]
-        pop = "{\\fscx80\\fscy80\\t(0,90,\\fscx106\\fscy106)\\t(90,150,\\fscx100\\fscy100)}"
-        if not st["highlight"]:
-            if end - g[0]["s"] >= 0.01:
-                out.append(fx.event(g[0]["s"], end, "Sub", (pop if st["animation"] == "pop" else "") + " ".join(shown), 90))
-            continue
-        for k, x in enumerate(g):
-            stop = g[k + 1]["s"] if k + 1 < len(g) else end
-            parts = list(shown)
-            parts[k] = f"{{\\1c{fx.ass_color(st['highlight'], 'caption_style.highlight')}&}}{parts[k]}{{\\1c{main}&}}"
-            if stop - x["s"] >= 0.01:
-                out.append(fx.event(x["s"], stop, "Sub",
-                                    (pop if st["animation"] == "pop" and not k else "") + " ".join(parts), 90))
+        steps = range(len(g)) if lit or st["animation"] == "build" else [None]
+        for k in steps:
+            start = g[0]["s"] if k is None else g[k]["s"]
+            stop = end if k is None or k + 1 == len(g) else g[k + 1]["s"]
+            if stop - start < 0.01:
+                continue
+            line = gap.join(show(x, j == k, st["animation"] == "build" and j > k) for j, x in enumerate(g))
+            out.append(fx.event(start, stop, "Sub", (pop if st["animation"] == "pop" and not k else "") + line, 90))
     return out
 
 
@@ -372,11 +396,14 @@ def make_ass(plan, words, target):
     tall = h > w
     st = {"font": "Arial", "color": "#FFFFFF", "outline": "#000000", "box": None, "highlight": None,
           "uppercase": False, "words": 3 if tall else 7, "size": 0.048 if tall else 0.055,
-          "bottom": 0.27 if tall else 0.07, "animation": "none"}
+          "bottom": 0.27 if tall else 0.07, "animation": "none", "emphasis": [], "emphasis_color": "#FFD400",
+          "emphasis_scale": 1.35, "emphasis_numbers": False, "stack": False}
     only(plan.get("caption_style") or {}, st, "caption_style")
     st.update(plan.get("caption_style") or {})
-    if re.search(r"[,\\{}]", str(st["font"])) or st["animation"] not in ("none", "pop"):
-        raise Fehler("caption_style: font oder animation (none, pop) stimmt nicht.")
+    if re.search(r"[,\\{}]", str(st["font"])) or st["animation"] not in ("none", "pop", "build"):
+        raise Fehler("caption_style: font oder animation (none, pop, build) stimmt nicht.")
+    if not isinstance(st["emphasis"], list):
+        raise Fehler("caption_style.emphasis ist eine Liste von Woertern.")
     size = round(h * number(st["size"], "caption_style.size", 0.01, 0.2))
     size = min(size, round(w * 0.12))
     events = []
@@ -596,6 +623,8 @@ def join_sound(plan, tmp):
         for i, seg in enumerate(segs):
             with wave.open(str(Path(tmp) / f"s{i:04d}.wav"), "rb") as part:
                 data = array.array("h", part.readframes(part.getnframes()))
+            need = 2 * (sample(plan, seg["first"] + seg["frames"]) - sample(plan, seg["first"]))
+            data = data[:need] + array.array("h", bytes(2 * max(0, need - len(data))))
             n = min(len(rest), len(data)) // 2
             for k in range(n):
                 p = (k + 0.5) / n
@@ -715,9 +744,31 @@ def final_pass(plan, tmp, preset, crf, has_text):
                 "-x265-params", "log-level=error", "-an", "-y"]
     else:
         code = encoder(plan, preset, crf, joinable=False)
-    ffmpeg("-i", "bild.mp4", *inputs, "-filter_complex_script", "filter.txt", "-map", "[v]",
+    ffmpeg("-i", "bild.mp4", *inputs, graph_option(), "filter.txt", "-map", "[v]",
            "-frames:v", plan["frames"], *code, "bild2.mp4", cwd=tmp)
     return "bild2.mp4"
+
+
+def fingerprint(plan, seg, code):
+    """Gleicher Abschnitt, gleiche Dateien, gleiches Programm: dann muss nichts neu berechnet werden."""
+    skip = {"first", "at", "overlap", "transition", "chapter", "text", "captions", "note"}
+    files = [seg["file"], seg["audio_file"], *(e["file"] for e in seg["effects"] if e["type"] == "lut")]
+    state = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in files if p]
+    engine = [Path(__file__).with_name(n).read_bytes() for n in ("bauen.py", "effekte.py", "basis.py")]
+    data = json.dumps([{k: str(v) for k, v in sorted(seg.items()) if k not in skip}, state, plan["resolution"],
+                       str(plan["fps"]), [str(c) for c in code]], sort_keys=True).encode()
+    return hashlib.sha256(b"".join([*engine, data])).hexdigest()[:24]
+
+
+def tidy(store, most=8e9):
+    """Haelt den Zwischenspeicher unter 8 GB, das Aelteste geht zuerst."""
+    files = sorted((p for p in store.iterdir() if p.suffix in (".mp4", ".wav", ".neu")),
+                   key=lambda p: -p.stat().st_mtime)
+    total = 0
+    for p in files:
+        total += p.stat().st_size
+        if total > most:
+            p.unlink()
 
 
 def build(path, preview=False, replace=False):
@@ -739,9 +790,24 @@ def build(path, preview=False, replace=False):
                        or plan["codec"] == "h265")
         code = encoder(plan, "veryfast" if layered and not preview else preset,
                        max(10, crf - 5) if layered and not preview else crf)
+        store = Path(path).resolve().parent / "zwischenspeicher"
+        store.mkdir(exist_ok=True)
         for i, seg in enumerate(plan["segments"]):
+            key = fingerprint(plan, seg, code)
+            kept = [store / f"{key}{end}" for end in (".mp4", ".wav")]
+            made = [Path(tmp) / f"s{i:04d}{end}" for end in (".mp4", ".wav")]
+            if all(k.is_file() for k in kept):
+                for k, m in zip(kept, made):
+                    shutil.copyfile(k, m)
+                    os.utime(k)
+                print(f"Abschnitt {i + 1} von {total} unveraendert", file=sys.stderr, flush=True)
+                continue
             render_segment(plan, seg, i, tmp, code)
+            for k, m in zip(kept, made):
+                shutil.copyfile(m, k.with_suffix(".neu"))
+                os.replace(k.with_suffix(".neu"), k)
             print(f"Abschnitt {i + 1} von {total} fertig", file=sys.stderr, flush=True)
+        tidy(store)
         (Path(tmp) / "liste.txt").write_text(
             "".join(f"file '{p}'\n" for p in pieces(plan, tmp, code)), encoding="utf-8")
         ffmpeg("-f", "concat", "-safe", "0", "-i", "liste.txt", "-map", "0:v", "-c", "copy",

@@ -1,0 +1,9 @@
+{
+  "beschreibung": "Kräftige Farben, große Untertitel, harte Zooms",
+  "caption_style": { "uppercase": true, "highlight": "#FFD400", "animation": "pop", "emphasis_color": "#FF4D4D", "emphasis_numbers": true },
+  "text_style": { "color": "#FFD400", "outline": "#000000", "outline_width": 0.008, "animation": "pop", "size": 0.1 },
+  "effects": [{ "type": "color", "contrast": 1.06, "saturation": 1.15 }],
+  "music_volume_db": -20,
+  "moment": { "zoom": 2.2, "shake": 0.5, "flash": 0.6, "sounds": true },
+  "outro": { "background": "#141021", "color": "#FFD400" }
+}

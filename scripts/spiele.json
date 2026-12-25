@@ -1,0 +1,24 @@
+{
+  "allgemein": {
+    "sieg": ["Sieg", "Gewonnen", "Victory", "You win", "Winner"],
+    "niederlage": ["Niederlage", "Verloren", "Defeat", "Game over"],
+    "tod": ["You died", "Du bist gestorben"],
+    "kill": ["Eliminiert", "Eliminated", "Ausgeschaltet"]
+  },
+  "minecraft": {
+    "tod": ["You died", "Du bist gestorben"],
+    "sieg": ["Victory", "Sieg", "Gewonnen"],
+    "erfolg": ["Advancement made", "Fortschritt erzielt", "Challenge complete"]
+  },
+  "fortnite": {
+    "sieg": ["Victory royale", "Epischer Sieg"],
+    "kill": ["Eliminated", "Eliminiert", "Ausgeschaltet"]
+  },
+  "f1": {
+    "ereignis": ["Final lap", "Letzte Runde", "Safety car", "Red flag", "Rote Flagge", "Fastest lap", "Schnellste Runde"]
+  },
+  "fussball": {
+    "tor": ["Goal", "Tor"],
+    "ereignis": ["Half time", "Halbzeit", "Full time", "Penalty", "Elfmeter"]
+  }
+}

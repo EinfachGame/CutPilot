@@ -15,13 +15,15 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 ## Momente finden
 
 1. `analyse` und `text` ausführen, `text.txt` lesen.
-2. Kandidaten sammeln: laute Momente, Lacher, überraschende Wendungen, starke Sätze, klare Aufgaben mit Ergebnis.
-3. Jeden Kandidaten mit `bilder` ansehen und von 1 bis 5 bewerten: Versteht man ihn ohne Vorwissen? Passiert in den ersten 2 Sekunden etwas? Gibt es ein Ende, das sich lohnt? Unter 10 Punkten zusammen weglassen.
-4. Ohne Zahl im Auftrag die besten drei nehmen. Gibt es weniger gute, weniger liefern und das sagen.
+2. Bei Spielen `momente` ausführen, bei schon veröffentlichten eigenen Videos nach dem Link fragen und `beliebt` nutzen.
+3. Kandidaten sammeln: laute Momente, Lacher, überraschende Wendungen, starke Sätze, klare Aufgaben mit Ergebnis.
+4. Jeden Kandidaten mit `bilder` ansehen und von 1 bis 5 bewerten: Versteht man ihn ohne Vorwissen? Passiert in den ersten 2 Sekunden etwas? Gibt es ein Ende, das sich lohnt? Unter 10 Punkten zusammen weglassen.
+5. Ohne Zahl im Auftrag die besten drei nehmen. Gibt es weniger gute, weniger liefern und das sagen.
 
 ## Aufbau
 
 - **Anfang:** Kein "Hallo Leute". Direkt mit dem spannendsten Satz oder Bild beginnen. Den besten Moment darf man kurz vorwegnehmen.
+- **Vorgriff, der gut funktioniert:** 0,4 s vom Höhepunkt zeigen, Standbild mit kurzem Text, dann von vorn erzählen.
 - **Länge:** so kurz wie möglich, meist 15 bis 45 Sekunden, höchstens 180.
 - **Tempo:** Leerlauf raus. Alle paar Sekunden soll sich etwas ändern: Schnitt, Ausschnitt oder Zoom.
 - **Ende:** direkt nach der Pointe. Passt das letzte Bild zum ersten, läuft der Short rund in Schleife.
@@ -40,7 +42,10 @@ Prüfen, dass Fadenkreuz, Lebensanzeige oder Chat nicht halb abgeschnitten sind.
 ## Text im Bild
 
 - `captions: true`, höchstens 3 Wörter gleichzeitig. Vorher `text.json` auf falsch erkannte Namen durchsehen und über `replace` berichtigen, z. B. Minecraft, Creeper, Netherite, Spielernamen.
+- Wichtige Wörter groß und farbig: `emphasis` mit 1 bis 2 Wörtern je Satz, für untereinander aufgebaute Wörter `stack` und `animation: "build"`.
 - Aufhänger mit `text` im ersten Abschnitt: höchstens 6 Wörter, keine Lüge.
 - Unteres Fünftel und rechten Rand frei lassen, dort liegen die Knöpfe der Apps.
+
+Soll das Ergebnis auch auf anderen Plattformen laufen: `fassungen short-1.json square long`, jede Vorschau ansehen und Ausschnitte nachstellen.
 
 Jeder Short bekommt einen eigenen Plan `short-1.json`, `short-2.json` und so weiter. Am Ende je Short: Datei, Länge, ein Titelvorschlag.

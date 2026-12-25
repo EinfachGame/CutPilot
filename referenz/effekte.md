@@ -1,5 +1,26 @@
 # Kamera, Effekte, Ebenen, Texte, Ton
 
+## Momente: fertige Effekt-Pakete
+
+Der schnelle Weg. Zoom, Wackeln, Blitz, Text und Sound passen sich dem `look` an.
+
+```json
+"moments": [
+  { "type": "punch", "t": 1.2, "focus": [0.72, 0.65, 0.25, 0.3], "text": "WAS?!" },
+  { "type": "win", "t": 6 }
+]
+```
+
+| `type` | Wirkung |
+|---|---|
+| `punch` | harter Zoom, kurz halten, zurück |
+| `push` | ruhig heran und zurück |
+| `shock` | Schreck: Ruck, Farbversatz, Blitz |
+| `fail` | schwarz-weiß, langsam näher |
+| `win` | Blitz, Leuchten, leicht näher |
+
+Angaben: `t` ab Beginn des Abschnitts, `focus` oder `zoom`, `hold` in Sekunden, `text`, `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.videoschnitt/looks/`, Aufbau wie in `looks/` im Plugin.
+
 ## Zoom-Fahrten (`camera` im Abschnitt)
 
 Punkte über die Zeit. Was fehlt, bleibt wie beim Punkt davor.
@@ -88,6 +109,7 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 { "file": "ton/sprecher.mp3", "at": 12, "duck": true, "captions": true }
 ```
 
+- Eingebaute Soundeffekte ohne Datei: `"file": "sfx:whoosh"`. Es gibt `whoosh`, `whoosh_long`, `pop`, `click`, `ding`, `boom`, `hit`, `riser` (2 s, endet auf dem Höhepunkt), `success`, `fail`, `error`, `glitch`, `shutter`, `tick`.
 - `duck: true` macht alles andere leiser, solange der Sound läuft.
 - `start`, `duration`, `speed`, `fade_in`, `fade_out`, `audio_effects`, `track`.
 - Ton soll vor oder nach dem Bild wechseln: Abschnitt mit `mute`, den Ton aus derselben Videodatei als `sounds` mit `start` und früherem `at` legen.
@@ -102,6 +124,14 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 | `bass`, `treble` (`db`) | Klang |
 | `pitch` (`factor`), `deep_voice`, `high_voice`, `robot` | Stimme verändern |
 | `echo`, `reverb` (`strength`), `telephone`, `muffled` (`hertz`) | Raum und Witz |
+
+## Spielmomente erkennen
+
+- `momente VIDEO --spiel NAME`: Wortlisten für `allgemein`, `minecraft`, `fortnite`, `f1`, `fussball`. Eigene Wörter mit `--worte "Epischer Sieg,Runde gewonnen"`, dauerhaft in `~/.videoschnitt/spiele.json`.
+- `--bereich 0.2,0.1,0.6,0.4` sucht nur dort, wo die Meldung erscheint. Das ist schneller und genauer.
+- Für Symbole ohne Schrift: Ausschnitt mit `standbild VIDEO --at 1:02 --bereich x,y,b,h --ziel kill.png` speichern, dann `momente VIDEO --vorlage kill.png`.
+- Lange Aufnahmen werden gröber abgesucht. `--schritt 1` sucht jede Sekunde und dauert länger.
+- Die Einblendung kommt nach dem Geschehen. Den Schnitt meist 5 bis 10 Sekunden davor beginnen und das Bild ansehen.
 
 ## Rezepte
 

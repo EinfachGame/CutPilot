@@ -27,7 +27,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
                    show, tool, workdir)
-from bauen import build, measure, read_plan  # noqa: E402
+from bauen import build, measure, plan_words, read_plan  # noqa: E402
+from erkennen import find_cam, find_events, parse_area, popular, watch  # noqa: E402
+from klang import NAMES, effect_file  # noqa: E402
+from kritik import critique  # noqa: E402
+from looks import SIZES, convert, get_look, look_files  # noqa: E402
 from uebergabe import write_xml  # noqa: E402
 
 
@@ -161,7 +165,9 @@ def cmd_standbild(a):
         raise Fehler("Diese Stelle liegt hinter dem Videoende.")
     target = Path(a.ziel).resolve() if a.ziel else workdir(a.video) / f"standbild-{t:.1f}s.png"
     target.parent.mkdir(parents=True, exist_ok=True)
+    x, y, w, h = parse_area(a.bereich)
     ffmpeg("-ss", f"{t:.3f}", "-i", Path(a.video).resolve(), "-frames:v", "1", "-update", "1",
+           "-vf", f"crop=iw*{w}:ih*{h}:iw*{x}:ih*{y}",
            "-y", target)
     show({"image": str(target)})
 
@@ -173,11 +179,15 @@ def venv_python():
     return HOME / "venv" / sub[0] / sub[1]
 
 
-def speech_ready():
+def has(module):
     if not venv_python().is_file():
         return False
-    return subprocess.run([str(venv_python()), "-c", "import faster_whisper"],
+    return subprocess.run([str(venv_python()), "-c", f"import {module}"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+
+
+def speech_ready():
+    return has("faster_whisper")
 
 
 NEEDED = ("ass", "loudnorm", "boxblur", "tile", "perspective", "xfade", "overlay", "chromakey",
@@ -197,11 +207,16 @@ def cmd_einrichten(a):
         if b"libx264" not in out:
             missing.append("libx264")
         state["ffmpeg_missing"] = missing
-    if a.sprache and not speech_ready():
-        HOME.mkdir(parents=True, exist_ok=True)
-        run([sys.executable, "-m", "venv", HOME / "venv"])
-        run([venv_python(), "-m", "pip", "install", "--quiet", "faster-whisper"])
-    state["speech"] = "bereit" if speech_ready() else "nicht installiert"
+    parts = {"sprache": ("faster_whisper", ["faster-whisper"]),
+             "bild": ("cv2, rapidocr", ["opencv-python-headless", "rapidocr", "onnxruntime"]),
+             "youtube": ("yt_dlp", ["yt-dlp"])}
+    for name, (module, packages) in parts.items():
+        if getattr(a, name) and not has(module):
+            if not venv_python().is_file():
+                HOME.mkdir(parents=True, exist_ok=True)
+                run([sys.executable, "-m", "venv", HOME / "venv"])
+            run([venv_python(), "-m", "pip", "install", "--quiet", *packages])
+        state[name] = "bereit" if has(module) else "nicht installiert"
     state["elevenlabs_api_key"] = "gesetzt" if os.environ.get("ELEVENLABS_API_KEY") else "nicht gesetzt"
     state["style_file"] = str(HOME / "stil.md") + ("" if (HOME / "stil.md").is_file() else " (noch leer)")
     state["ready"] = "FEHLT" not in state.values() and not state.get("ffmpeg_missing")
@@ -509,6 +524,11 @@ def cmd_pruefen(a):
                     log="info")
     black = [[float(s), float(e)] for s, e in
              re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)]
+    # Farbtafeln und gewollte Blenden duerfen dunkel sein
+    dark = [(s["at"], s["at"] + s["length"]) for s in plan["segments"] if s["kind"] == "background"] + \
+        [(s["at"] - 0.5, s["at"] + s["fade_in"] + 0.2) for s in plan["segments"] if s["fade_in"]] + \
+        [(s["at"] + s["length"] - s["fade_out"] - 0.2, s["at"] + s["length"] + 0.5) for s in plan["segments"] if s["fade_out"]]
+    black = [b for b in black if not any(a - 0.1 <= b[0] and b[1] <= e + 0.1 for a, e in dark)]
     if black:
         problems.append(f"{len(black)} schwarze Stellen: " + ", ".join(clock(b[0]) for b in black[:8]))
     loud = measure(video, plan["loudness"])["input_i"]
@@ -525,6 +545,83 @@ def cmd_pruefen(a):
     show({"problems": problems or "keine gefunden", "length": clock(info["video_duration"]),
           "loudness_lufs": loud, "size_mb": round(video.stat().st_size / 1e6, 1),
           "image": str(sheet), "frames": make_sheet(video, times, sheet)})
+
+
+def cmd_facecam(a):
+    got, times = find_cam(a.video, venv_python(), a.von, a.bis)
+    if got.get("cam"):
+        x, y, w, h = got["cam"]
+        target = workdir(a.video) / "facecam.jpg"
+        ffmpeg("-ss", f"{times[len(times) // 2]:.3f}", "-i", Path(a.video).resolve(), "-frames:v", "1", "-update",
+               "1", "-vf", f"scale=960:-2,drawbox=x=iw*{x}:y=ih*{y}:w=iw*{w}:h=ih*{h}:c=red:t=3", "-y", target)
+        got["check_image"] = str(target)
+        got["hint"] = "Roter Rahmen ist die gefundene Facecam. Ansehen und Werte bei Bedarf anpassen."
+    show(got)
+
+
+def cmd_momente(a):
+    result = find_events(a.video, venv_python(), a.spiel, a.worte, a.vorlage, a.bereich, a.schritt, a.treffer)
+    if result["events"]:
+        target = workdir(a.video) / "momente.jpg"
+        end = probe(a.video)["duration"] - 0.05
+        make_sheet(a.video, [min(e["t"], end) for e in result["events"][:24]], target)
+        result["image"] = str(target)
+    show(result)
+
+
+def cmd_beliebt(a):
+    if not a.link and not a.datei:
+        raise Fehler("Bitte einen YouTube-Link angeben.")
+    show(popular(a.link, venv_python(), a.datei, a.versatz, a.anzahl))
+
+
+def cmd_wache(a):
+    try:
+        show(watch(a.ordner, Path(__file__).resolve(), a.auftrag, a.einmal, a.alle, a.pause, a.lang))
+    except KeyboardInterrupt:
+        print("Beendet.")
+
+
+def cmd_kritik(a):
+    plan = read_plan(a.plan)
+    notes = critique(plan, plan_words(plan))
+    show({"length": clock(plan["duration"]), "segments": len(plan["segments"]), "notes": notes or "nichts gefunden"})
+
+
+def cmd_sfx(_):
+    for name in NAMES:
+        effect_file(name)
+    show({"use": "Im Plan unter sounds: {\"file\": \"sfx:whoosh\", ...}", "effects": NAMES})
+
+
+def cmd_looks(_):
+    show({name: get_look(name).get("beschreibung", "") for name in look_files()})
+
+
+def cmd_fassungen(a):
+    source = Path(a.plan).resolve()
+    first = read_plan(source)
+    result = []
+    for kind in a.formate:
+        raw = load(source)
+        if raw["format"] == kind:
+            continue
+        raw, look_at = convert(raw, kind)
+        raw["output"] = str(first["output"].with_name(f"{first['output'].stem}-{kind}.mp4"))
+        target = source.with_name(f"{source.stem}-{kind}.json")
+        if target.exists() and not a.ersetzen:
+            raise Fehler(f"{target} gibt es schon. Mit --ersetzen ueberschreiben.")
+        save(target, raw)
+        try:
+            length = read_plan(target)["duration"]
+        except Fehler:
+            target.unlink()
+            raise
+        entry = {"format": kind, "plan": str(target), "length": clock(length), "check_segments": look_at}
+        if kind == "short" and length > 180:
+            entry["warning"] = "Laenger als 3 Minuten, fuer Shorts erst kuerzen."
+        result.append(entry)
+    show(result)
 
 
 def onsets(source, track=0, step=0.02):
@@ -592,6 +689,38 @@ def main():
 
     s = add("einrichten", cmd_einrichten, "Prueft die Werkzeuge", False)
     s.add_argument("--sprache", action="store_true", help="installiert die Spracherkennung")
+    s.add_argument("--bild", action="store_true", help="installiert Gesichts- und Schrifterkennung")
+    s.add_argument("--youtube", action="store_true", help="installiert die Abfrage beliebter Stellen")
+    s = add("facecam", cmd_facecam, "Facecam im Bild finden")
+    s.add_argument("--von", default="0")
+    s.add_argument("--bis")
+    s = add("momente", cmd_momente, "Siege, Kills, Tode an der Einblendung erkennen")
+    s.add_argument("--spiel", default="allgemein")
+    s.add_argument("--worte", help="eigene Woerter, mit Komma getrennt")
+    s.add_argument("--vorlage", help="Bildausschnitt, der gesucht wird")
+    s.add_argument("--bereich", help="x,y,breite,hoehe von 0 bis 1")
+    s.add_argument("--schritt", type=float, help="Sekunden zwischen zwei Bildern")
+    s.add_argument("--treffer", type=float, default=0.72, help="Aehnlichkeit zur Vorlage")
+    s = add("beliebt", cmd_beliebt, "Oft wiederholte Stellen eines YouTube-Videos", False)
+    s.add_argument("link", nargs="?")
+    s.add_argument("--datei", help="gespeicherte Angaben statt Link")
+    s.add_argument("--versatz", type=float, default=0, help="Sekunden, um die die eigene Datei spaeter beginnt")
+    s.add_argument("--anzahl", type=int, default=8)
+    s = add("wache", cmd_wache, "Neue Aufnahmen in einem Ordner bearbeiten", False)
+    s.add_argument("ordner")
+    s.add_argument("--auftrag", help='z. B. "shorts 3", startet Claude Code selbst')
+    s.add_argument("--lang")
+    s.add_argument("--einmal", action="store_true")
+    s.add_argument("--alle", action="store_true", help="auch vorhandene Videos")
+    s.add_argument("--pause", type=float, default=20)
+    s = add("kritik", cmd_kritik, "Plan vor dem Bauen pruefen", False)
+    s.add_argument("plan")
+    add("sfx", cmd_sfx, "Eingebaute Soundeffekte", False)
+    add("looks", cmd_looks, "Verfuegbare Looks", False)
+    s = add("fassungen", cmd_fassungen, "Plan fuer andere Formate umrechnen", False)
+    s.add_argument("plan")
+    s.add_argument("formate", nargs="+", choices=sorted(SIZES))
+    s.add_argument("--ersetzen", action="store_true")
     s = add("analyse", cmd_analyse, "Laenge, Pausen und laute Momente")
     s.add_argument("--track", type=int, default=0)
     s = add("bilder", cmd_bilder, "Uebersicht aus Einzelbildern")
@@ -627,6 +756,7 @@ def main():
     s.add_argument("--max", type=float, default=30, help="groesster Versatz in Sekunden")
     s = add("standbild", cmd_standbild, "Ein Bild in voller Groesse")
     s.add_argument("--at", required=True)
+    s.add_argument("--bereich", help="nur dieser Ausschnitt: x,y,breite,hoehe")
     s.add_argument("--ziel")
     s = add("laden", cmd_laden, "Datei von ElevenLabs speichern", False)
     s.add_argument("link")

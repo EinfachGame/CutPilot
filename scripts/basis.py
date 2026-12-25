@@ -37,6 +37,15 @@ def ffmpeg(*args, cwd=None, log="error"):
     return run([tool("ffmpeg"), "-hide_banner", "-nostats", "-loglevel", log, *args], cwd)
 
 
+def graph_option():
+    """Lange Filter kommen aus einer Datei. Die Option dafuer heisst ab FFmpeg 7 anders."""
+    out, _ = run([tool("ffmpeg"), "-version"])
+    word = out.decode("utf-8", "replace").split()[2].lstrip("nv")
+    major = word.split(".")[0]
+    old = major.isdigit() and int(major) < 7
+    return "-filter_complex_script" if old else "-/filter_complex"
+
+
 def seconds(value):
     """Nimmt 83.5, "83.5", "1:23.5" oder "1:02:03"."""
     if isinstance(value, bool) or value is None:
