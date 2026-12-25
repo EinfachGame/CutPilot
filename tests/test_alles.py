@@ -208,6 +208,19 @@ def one_line(box, render):
 
 def spoken_noise():
     import schnitt
+
+    def said(text, **pause):
+        now, out = 0, []
+        for n, w in enumerate(text.split()):
+            now += pause.get(f"p{n}", .08)
+            out.append({"w": w, "s": now, "e": now + .3})
+            now += .3
+        return [out[n]["w"] for n in sorted(schnitt.fillers(out))]
+    for text, pause in (("Tot. Ich bin tot.", {"p1": 1.2}), ("Hey! Du. Komm her.", {"p1": 1, "p2": 1}), ("Ich hab das eh gewusst.", {}),
+                        ("Mach das Licht an, sonst sehe ich nichts.", {}), ("Er, der Creeper, steht da.", {}),
+                        ("Warte. Da. Siehst du?", {"p1": 1.2, "p2": 1.2}), ("Das ist eh egal. Neu. Los!", {"p4": 1, "p5": 1})):
+        if said(text, **pause):
+            return f"Echtes Wort entfernt: {text} {said(text, **pause)}"
     line = "So Leute, ähm, ich starte heute, eh, ganz hinten. In, jetzt geht es um alles. Nein!".split()
     words = [{"w": w, "s": i * .4 + (i > 8) * 2, "e": i * .4 + .3 + (i > 8) * 2} for i, w in enumerate(line)]
     words[9]["s"] -= .3

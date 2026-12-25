@@ -26,7 +26,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `text VIDEO --lang de --namen "Netherite, Zabex"` | Gesprochenes mit Zeiten, Ergebnis in `text.txt`. Bei vielen Fehlern `--neu --modell large-v3-turbo` (genauer, langsamer) |
 | `bilder VIDEO --von 1:00 --bis 2:00 --anzahl 12` | Übersichtsbild, danach mit Read ansehen; `--at` für genaue Zeiten |
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |
-| `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
+| `doppelt VIDEO` | Sätze, die neu angesetzt wurden, und direkt doppelt Gesagtes |
 | `szenen VIDEO` | Szenenwechsel und schwarze Stellen (in Spielen oft Tod, Neustart oder Laden) |
 | `rohschnitt VIDEO` | Plan ohne lange Pausen und ohne Ähs und Ähms als Startpunkt. Nennt jedes entfernte Wort: kurz gegenlesen, ob ein echtes dabei war. `--aehs-lassen` behält sie |
 | `geraeusche VIDEO` | dein Gehör: Lachen, Schreie, Knalle, Musik, Husten mit Zeiten |
@@ -51,6 +51,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `ton VIDEO`, `laden LINK ZIEL` | Ton speichern, Datei von ElevenLabs holen |
 | `freistellen VIDEO --von 5 --bis 12` | schneidet echte Personen ohne Greenscreen aus, Ergebnis ist eine Ebene |
 | `ansicht PLAN` | Seite, auf der die Person den Schnitt ansieht und Stellen anmerkt |
+| `wache ORDNER` | neue Aufnahmen in einem Ordner von selbst vorbereiten, siehe Skill `automatik` |
 | `xml PLAN` | Schnitte an Premiere oder DaVinci Resolve übergeben |
 
 ## Nachschlagen

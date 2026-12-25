@@ -584,9 +584,7 @@ def cmd_xml(a):
 # ---------------------------------------------------------------- Rohschnitt
 
 FILLERS = {"äh", "ähm", "öh", "öhm", "ehm", "ähh", "ähhm", "hm", "hmm", "hmhm", "mh", "mhm", "em", "uh", "uhm", "erm"}
-MISHEARD = {"in", "im", "an", "am", "um", "ihm", "eh", "ä", "er"}  # so versteht die Erkennung ein Aehm oft
-SHOUTS = {"ja", "nein", "ne", "nee", "no", "oh", "ah", "aha", "oha", "boah", "wow", "ey", "ok", "okay", "go", "hä", "was",
-          "yes", "yo", "alter", "krass", "nice", "digga", "bruder", "stopp", "stop", "jetzt", "links", "rechts", "hey", "hi", "los"}
+MISHEARD = {"in", "im", "an", "am", "um", "ihm", "eh", "ä"}  # so versteht die Erkennung ein Aehm oft
 
 
 def fillers(words):
@@ -596,7 +594,7 @@ def fillers(words):
         bare = re.sub(r"[^\w]", "", w["w"]).lower()
         before = w["s"] - words[i - 1]["e"] if i else 9
         after = words[i + 1]["s"] - w["e"] if i + 1 < len(words) else 9
-        alone = before > 0.8 and after > 0.8 and len(bare) <= 3 and w["e"] - w["s"] < 0.7 and bare not in SHOUTS
+        alone = before > 0.8 and after > 0.8 and bare in MISHEARD and w["e"] - w["s"] < 0.7
         cut_off = bare in MISHEARD and w["w"].rstrip()[-1:] in ",.…-" and (before > 0.3 or bare in ("eh", "ä"))
         after_comma = bare in ("eh", "ä") and i and words[i - 1]["w"].rstrip().endswith(",")
         if bare in FILLERS or alone or cut_off or after_comma:
