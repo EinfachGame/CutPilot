@@ -379,6 +379,21 @@ def text_events(t, w, h, where):
     if t.get("rotate"):
         tags += f"\\frz{f(-t['rotate'])}"
     ms = max(1, int(min(280, (e - s) * 1000 / 3)))
+    if t.get("keys"):
+        # haengt an einer Spur: ein gerades Stueck je Punktpaar
+        keys = [k for k in t["keys"] if k["t"] < e - s] or t["keys"][:1]
+        parts = [(0.0, keys[0], keys[0])] if keys[0]["t"] > 0.02 else []
+        parts += [(a["t"], a, b) for a, b in zip(keys, t["keys"][1:])] or [(0.0, keys[0], keys[0])]
+        out = []
+        for n, (begin, a, b) in enumerate(parts):
+            stop = min(e - s, parts[n + 1][0] if n + 1 < len(parts) else e - s)
+            if stop - begin < 0.005:
+                continue
+            soft = "" if how == "none" else f"\\fad({ms if not n else 0},{ms if n + 1 == len(parts) else 0})"
+            go = (f"\\move({round(a['x'] * w)},{round(a['y'] * h)},{round(b['x'] * w)},{round(b['y'] * h)},0,"
+                  f"{max(1, round((b['t'] - a['t']) * 1000)) if b is not a else 1})")
+            out.append(event(s + begin, s + stop, style, f"{{{tags}{go}{soft}}}{content}", layer))
+        return out
     if how.startswith("slide"):
         dx, dy = {"slide_left": (1, 0), "slide_right": (-1, 0), "slide_up": (0, 1), "slide_down": (0, -1)}[how]
         tags += f"\\move({x + round(dx * w * 0.35)},{y + round(dy * h * 0.35)},{x},{y},0,{ms})\\fad({ms},{ms // 2})"

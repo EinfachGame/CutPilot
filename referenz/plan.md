@@ -45,7 +45,7 @@ Sie laufen in dieser Reihenfolge. Genau eine Quelle je Abschnitt:
 | `reverse` | rückwärts, bis 30 Sekunden |
 | `layout` | `fit` ganz sichtbar, `crop` füllt das Bild, `blur` ganz sichtbar vor unscharfem Hintergrund, `split` Facecam oben und Spiel unten. Standard: quer `fit`, sonst `crop` |
 | `x`, `y`, `zoom` | fester Ausschnitt im Original: Mitte und Vergrößerung |
-| `follow` | bewegter Ausschnitt bei `crop` und `split`: `[{"t":0,"x":0.3},{"t":2,"x":0.7}]` |
+| `follow` | bewegter Ausschnitt bei `crop` und `split`: `[{"t":0,"x":0.3},{"t":2,"x":0.7}]` oder eine Spur: `"spur-1.json"` |
 | `cam`, `cam_height` | nur `split`: Bereich der Facecam im Original und Höhe des oberen Teils (0.35) |
 | `moments` | fertige Effekt-Pakete statt `camera`, siehe `effekte.md` |
 | `camera` | Zoom-Fahrt, siehe `effekte.md` |

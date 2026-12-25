@@ -6,6 +6,9 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 
 - Langvideos, hochkante Shorts und quadratische Videos
 - Rohschnitt ohne Pausen, doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
+- Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
+- Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
+- Montagen im Takt der Musik und Thumbnails
 - Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
 - Vier fertige Looks (`ruhig`, `gaming`, `kino`, `retro`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
 - Ein Schnitt, mehrere Formate: quer, hochkant, quadratisch
@@ -18,7 +21,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
 - Schnitte als XML für Premiere und DaVinci Resolve
 
-Nicht möglich: Personen ohne Greenscreen freistellen, Objekte automatisch verfolgen, 3D-Animation.
+Nicht möglich: Personen ohne Greenscreen freistellen, 3D-Animation, Retusche.
 
 ## Installieren
 
@@ -44,6 +47,8 @@ Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Fü
 /videoschnitt:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
 /videoschnitt:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
 /videoschnitt:elevenlabs Soundeffekt bei jedem Zoom
+/videoschnitt:montage C:\Videos\aufnahme.mp4 C:\Musik\lied.mp3
+/videoschnitt:thumbnail C:\Videos\aufnahme.mp4
 /videoschnitt:automatik D:\Aufnahmen shorts 3
 /videoschnitt:stil Zooms nur auf Reaktionen
 ```
@@ -53,7 +58,7 @@ Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKI
 ## Gut zu wissen
 
 - Originalvideos werden nie verändert. Arbeitsdateien liegen im Ordner `schnitt` neben dem Video.
-- Viele Effekte in Full HD mit 60 Bildern brauchen auf langsamen Rechnern deutlich länger, als das Video dauert. Dafür gibt es die Vorschau.
+- Viele Effekte in Full HD mit 60 Bildern brauchen auf langsamen Rechnern deutlich länger, als das Video dauert. Dafür gibt es die Vorschau und `--schnell` für die Grafikkarte.
 - Der Schnitt läuft auf deinem Rechner. Einzelbilder und erkannter Text gehen an Claude, damit es entscheiden kann. An ElevenLabs geht nur, was du dort erzeugen oder erkennen lässt.
 
 ## Aufbau
@@ -65,5 +70,5 @@ Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKI
 | `looks/` | fertige Stile |
 | `scripts/` | das Schnittprogramm in Python |
 | `tests/` | Selbsttest: `python3 tests/test_alles.py` |
-| `modelle/` | Gesichtserkennung YuNet (MIT-Lizenz, siehe Datei daneben) |
+| `modelle/` | Gesichtserkennung YuNet (MIT) und Verfolgung VitTrack (Apache 2.0), Lizenzen liegen daneben |
 | `.mcp.json` | Zugang zu ElevenLabs |

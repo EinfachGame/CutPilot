@@ -14,7 +14,7 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 
 ## Momente finden
 
-1. `analyse` und `text` ausführen, `text.txt` lesen.
+1. `analyse`, `text`, `geraeusche` und `regie` ausführen, `regiebuch.txt` lesen. Lachen, Schreie und Knalle sind die besten Hinweise.
 2. Bei Spielen `momente` ausführen, bei schon veröffentlichten eigenen Videos nach dem Link fragen und `beliebt` nutzen.
 3. Kandidaten sammeln: laute Momente, Lacher, überraschende Wendungen, starke Sätze, klare Aufgaben mit Ergebnis.
 4. Jeden Kandidaten mit `bilder` ansehen und von 1 bis 5 bewerten: Versteht man ihn ohne Vorwissen? Passiert in den ersten 2 Sekunden etwas? Gibt es ein Ende, das sich lohnt? Unter 10 Punkten zusammen weglassen.
@@ -33,7 +33,7 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 | Lage | `layout` |
 |---|---|
 | Das Wichtige ist an einer Stelle | `crop` mit `x`, `y` auf diese Stelle |
-| Das Wichtige bewegt sich | `crop` mit `follow` und Punkten aus Einzelbildern |
+| Das Wichtige bewegt sich | `verfolgen`, dann `crop` mit `follow: "spur-1.json"` |
 | Es gibt eine Facecam | `split` mit `cam` |
 | Das ganze Bild zählt (Menü, Karte, Text) | `blur` |
 

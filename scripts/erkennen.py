@@ -22,7 +22,8 @@ def ask_core(python, task, job):
     with tempfile.TemporaryDirectory() as tmp:
         ask, answer = Path(tmp) / "auftrag.json", Path(tmp) / "ergebnis.json"
         ask.write_text(json.dumps(job), encoding="utf-8")
-        run([python, "-B", HERE / "bildkern.py", task, ask, answer])
+        # im Modellordner starten: OpenCV kommt auf Windows nicht mit Umlauten in Pfaden klar
+        run([python, "-B", HERE / "bildkern.py", task, ask, answer], cwd=HERE.parent / "modelle")
         got = load(answer)
     if got.get("error"):
         raise Fehler(got["error"])
@@ -43,7 +44,7 @@ def find_cam(video, python, start, end):
     if b <= a:
         raise Fehler("Das Ende muss nach dem Anfang liegen.")
     times = [a + (b - a) * (i + 0.5) / 24 for i in range(24)]
-    got = ask_core(python, "gesicht", {**job, "times": times, "model": str(HERE.parent / "modelle" / "gesicht-yunet.onnx")})
+    got = ask_core(python, "gesicht", {**job, "times": times, "model": "gesicht-yunet.onnx"})
     save(workdir(video) / "facecam.json", got)
     return got, times
 
@@ -95,6 +96,28 @@ def find_events(video, python, game, words, pattern, area, step, need):
         result["hint"] = "Grob abgesucht. Kurze Einblendungen koennen fehlen, --schritt 1 sucht genauer."
     save(workdir(video) / "momente.json", result)
     return result
+
+
+def track(video, python, start, end, area, name, rate, need):
+    info, job = basics(video)
+    a = seconds(start)
+    b = min(seconds(end) if end else a + 10, info["duration"])
+    if not 0.2 <= b - a <= 300:
+        raise Fehler("Verfolgen geht fuer 0,2 bis 300 Sekunden am Stueck.")
+    got = ask_core(python, "spur", {**job, "start": a, "end": b, "area": parse_area(area), "rate": rate, "need": need,
+                                    "model": "verfolger-vittrack.onnx"})
+    work = workdir(video)
+    if not name:
+        n = 1
+        while (work / f"spur-{n}.json").exists():
+            n += 1
+        name = f"spur-{n}"
+    target = work / f"{Path(name).stem}.json"
+    save(target, {"video": info["file"], "points": got["points"]})
+    points = got["points"]
+    result = {"track": str(target), "from": points[0][0], "to": points[-1][0],
+              "weakest": min(p[5] for p in points), "lost": got["lost"] or "nein"}
+    return result, points
 
 
 # ------------------------------------------------------------ Beliebte Stellen

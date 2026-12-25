@@ -21,6 +21,19 @@ Der schnelle Weg. Zoom, Wackeln, Blitz, Text und Sound passen sich dem `look` an
 
 Angaben: `t` ab Beginn des Abschnitts, `focus` oder `zoom`, `hold` in Sekunden, `text`, `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.videoschnitt/looks/`, Aufbau wie in `looks/` im Plugin.
 
+## An ein Objekt hängen (Spuren)
+
+`verfolgen VIDEO --von 12 --bis 18 --bereich 0.4,0.3,0.1,0.2` merkt sich ein Objekt und schreibt `spur-1.json` in den Arbeitsordner. Den Bereich eng um das Objekt an einem Standbild bei `--von` ablesen, danach das Kontrollbild ansehen. Die Spur endet bei einem Bildwechsel oder wenn das Objekt verschwindet, `lost` sagt wo. Dann ab dort neu verfolgen.
+
+| Zweck | Angabe |
+|---|---|
+| Ausschnitt folgt (hochkant) | im Abschnitt `"follow": "spur-1.json"` |
+| Kamera folgt mit Zoom | im Abschnitt `"camera": {"track": "spur-1.json", "zoom": 2}` |
+| Mitwandernd verdecken | `{"type":"hide","track":"spur-1.json","mode":"pixelate","grow":1.35}` |
+| Text, Form oder Ebene klebt am Objekt | `"segment": 2, "track": "spur-1.json", "dx": 0, "dy": -0.15` |
+
+Beim Verdecken muss die Spur die ganze Zeit abdecken, sonst meldet das Werkzeug einen Fehler. Trotzdem jede Sekunde im Ergebnis ansehen. Texte an einer Spur können nur `none` und `fade`. Spuren gehen nicht mit `split`.
+
 ## Zoom-Fahrten (`camera` im Abschnitt)
 
 Punkte über die Zeit. Was fehlt, bleibt wie beim Punkt davor.
@@ -141,5 +154,5 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 - **Wiederholung in Zeitlupe:** gleicher Zeitraum noch einmal mit `speed` 0.4 und `cinema_bars`, davor `flash`.
 - **Zeitraffer:** `speed` 6, Originalton -25 dB, Musik darunter.
 - **Tempo anziehen:** eine Szene in 3 bis 5 Abschnitte teilen, `speed` 1, 1.6, 2.5, 4.
-- **Schnitt auf den Beat:** Zeiten aus `takt` nehmen und Abschnitte so lang machen, dass Schnitte darauf fallen. Die Zeiten sind geschätzt, an 2 bis 3 Stellen prüfen.
+- **Schnitt auf den Beat:** für mehrere Höhepunkte `montage`. Von Hand: Abschnitte so lang machen, dass Schnitte auf `beats` fallen, große Wechsel auf `bars`.
 - **Erklärung:** `spotlight` auf die Stelle, Pfeil mit `slide_right`, kurzer Text im Kasten.

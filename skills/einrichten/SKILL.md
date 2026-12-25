@@ -11,6 +11,6 @@ Schritt für Schritt vorgehen, mit einfachen Worten. Vor jeder Installation sage
 2. **Prüfen:** `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/schnitt.py" einrichten`
 3. **FFmpeg fehlt:** Windows `winget install Gyan.FFmpeg`, Mac `brew install ffmpeg`, Ubuntu `sudo apt install ffmpeg`. Danach muss Claude Code neu gestartet werden, damit es gefunden wird. Stehen Einträge unter `ffmpeg_missing`, fehlen dieser FFmpeg-Fassung einzelne Funktionen: auf Windows und Mac die genannte Fassung nehmen, sonst sagen, welche Effekte nicht gehen.
 4. **Spracherkennung:** Nach einem Ja `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/schnitt.py" einrichten --sprache`. Sie landet in `~/.videoschnitt` und lädt beim ersten Benutzen ein Sprachmodell aus dem Internet. Braucht Ubuntu `python3-venv`, das zuerst installieren.
-5. **Bilderkennung (für Facecam und Spielmomente):** Nach einem Ja `einrichten --bild`. Für beliebte YouTube-Stellen `einrichten --youtube`.
+5. **Bilderkennung (für Facecam und Spielmomente):** Nach einem Ja `einrichten --bild`. Für Lachen, Schreie und Knalle `einrichten --ton`. Für beliebte YouTube-Stellen `einrichten --youtube`.
 6. **ElevenLabs (freiwillig):** In Claude Code `/mcp` öffnen, den Eintrag mit elevenlabs wählen, im Browser anmelden.
 7. Noch einmal prüfen. Bei `"ready": true` in einem Satz sagen, wie es losgeht: `/videoschnitt:shorts mein-video.mp4 3` oder `/videoschnitt:langvideo mein-video.mp4`.

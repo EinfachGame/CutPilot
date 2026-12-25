@@ -29,16 +29,22 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden |
 | `szenen VIDEO` | Szenenwechsel |
 | `rohschnitt VIDEO --nach sprache` | Plan ohne lange Pausen als Startpunkt |
+| `geraeusche VIDEO` | dein Gehör: Lachen, Schreie, Knalle, Musik, Husten mit Zeiten |
+| `regie VIDEO` | Regiebuch: Text, Geräusche, Lautstärke und Spielmomente auf einer Zeitachse |
+| `verfolgen VIDEO --von 12 --bis 18 --bereich x,y,b,h` | verfolgt ein Objekt, Ergebnis ist eine Spur |
+| `hoertest PLAN --lang de` | prüft, ob im fertigen Video jedes Wort zu verstehen ist |
 | `facecam VIDEO` | findet die Facecam und zeichnet sie zur Kontrolle ein |
 | `momente VIDEO --spiel minecraft` | Siege, Kills, Tode an der Einblendung erkennen |
 | `beliebt YOUTUBE-LINK` | Stellen, die Zuschauer oft wiederholen |
-| `takt MUSIK` | Schläge für Schnitte auf den Beat |
+| `takt MUSIK` | Tempo, Schläge und die Eins im Takt |
+| `montage VIDEO MUSIK --zeiten 12,48` | Höhepunkte genau auf die Schläge legen |
+| `thumbnail PLAN BILD.jpg` | Vorschaubild mit Text und Effekten |
 | `sync VIDEO1 VIDEO2` | Versatz zweier Aufnahmen vom selben Moment |
 | `looks`, `sfx` | fertige Looks und eingebaute Soundeffekte |
 | `kritik PLAN` | prüft den Plan wie ein Cutter, dauert Sekunden |
 | `fassungen PLAN short square` | rechnet einen Plan auf andere Formate um |
 | `schneiden PLAN --vorschau` | schnelle kleine Vorschau |
-| `schneiden PLAN` | fertiges Video |
+| `schneiden PLAN` | fertiges Video; `--schnell` nutzt die Grafikkarte, wenn es geht |
 | `pruefen PLAN` | Endkontrolle mit Übersichtsbild |
 | `standbild VIDEO --at 1:23` | Einzelbild, z. B. fürs Thumbnail |
 | `ton VIDEO`, `laden LINK ZIEL` | Ton speichern, Datei von ElevenLabs holen |
@@ -52,13 +58,13 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 ## Ablauf
 
 1. **Verstehen.** Fehlt die Videodatei oder das Ziel, genau eine Frage stellen. Sonst sinnvoll annehmen und in einem Satz sagen. Hochkant bis 3 Minuten: weiter mit dem Skill `shorts`. Querformat: Skill `langvideo`. Stimme, Soundeffekte oder Musik erzeugen: Skill `elevenlabs`.
-2. **Sichten.** `analyse`, dann `text`. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente und Szenenwechsel.
+2. **Sichten.** `analyse`, `text`, `geraeusche` und bei Spielen `momente`, dann `regie` und nur noch `regiebuch.txt` lesen. Das spart Kontingent, weil alles auf einer Zeitachse steht. Danach nur für Stellen, die in Frage kommen, `bilder` holen. Lange Aufnahmen nicht komplett in Bildern durchgehen, das kostet viel Kontingent. Bei Gameplay ohne Sprache führen laute Momente und Szenenwechsel.
 3. **Facecam suchen.** `facecam` ausführen und das Kontrollbild ansehen. `cam` ist der Bereich für `split` und `focus`. Stehen Seiten unter `guessed_edges`, dort genau hinsehen und korrigieren. Ein gefundenes Gesicht kann auch eine Spielfigur sein. Gibt es keine Facecam, nie so tun, als gäbe es eine: Dann auf Spielfigur, Gegner, Chat oder Inventar zoomen.
 4. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
 5. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
 6. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
-7. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
-8. **Übergeben.** Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du siehst Bilder und liest Text, hörst den Ton aber nicht.
+7. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Wird gesprochen, auch `hoertest PLAN`: Unter 95 % die genannten Stellen lauter oder die Musik leiser machen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
+8. **Übergeben.** Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
 
 Lange Videos brauchen lange. `schneiden` über einer Minute Ergebnis im Hintergrund starten und warten, nicht doppelt starten. Unveränderte Abschnitte werden beim nächsten Mal aus `zwischenspeicher` geholt, Korrekturen gehen deshalb schnell.
 
@@ -80,4 +86,4 @@ Nur das ändern, was gesagt wurde, im selben Plan. Vor größeren Umbauten den P
 
 ## Grenzen offen sagen
 
-Nicht möglich sind: Personen ohne Greenscreen freistellen, Objekte automatisch verfolgen (Punkte setzt du von Hand nach Bildern), 3D-Animation, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.
+Nicht möglich sind: Personen ohne Greenscreen freistellen, 3D-Animation, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.

@@ -28,10 +28,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
                    show, tool, workdir)
 from bauen import build, measure, plan_words, read_plan  # noqa: E402
-from erkennen import find_cam, find_events, parse_area, popular, watch  # noqa: E402
+from erkennen import find_cam, find_events, parse_area, popular, track, watch  # noqa: E402
+from hoeren import get_model, hearing_test, listen, listen_brief, script_book  # noqa: E402
 from klang import NAMES, effect_file  # noqa: E402
 from kritik import critique  # noqa: E402
 from looks import SIZES, convert, get_look, look_files  # noqa: E402
+from takt import grid, montage  # noqa: E402
 from uebergabe import write_xml  # noqa: E402
 
 
@@ -135,7 +137,7 @@ def make_sheet(source, times, target, columns=4, width=320):
 
 
 def cmd_schneiden(a):
-    show(build(a.plan, a.vorschau, a.ersetzen))
+    show(build(a.plan, a.vorschau, a.ersetzen, a.schnell))
 
 
 def cmd_bilder(a):
@@ -209,13 +211,16 @@ def cmd_einrichten(a):
         state["ffmpeg_missing"] = missing
     parts = {"sprache": ("faster_whisper", ["faster-whisper"]),
              "bild": ("cv2, rapidocr", ["opencv-python-headless", "rapidocr", "onnxruntime"]),
-             "youtube": ("yt_dlp", ["yt-dlp"])}
+             "youtube": ("yt_dlp", ["yt-dlp"]),
+             "ton": ("sherpa_onnx", ["sherpa-onnx", "numpy"])}
     for name, (module, packages) in parts.items():
         if getattr(a, name) and not has(module):
             if not venv_python().is_file():
                 HOME.mkdir(parents=True, exist_ok=True)
                 run([sys.executable, "-m", "venv", HOME / "venv"])
             run([venv_python(), "-m", "pip", "install", "--quiet", *packages])
+        if name == "ton" and a.ton:
+            get_model()
         state[name] = "bereit" if has(module) else "nicht installiert"
     state["elevenlabs_api_key"] = "gesetzt" if os.environ.get("ELEVENLABS_API_KEY") else "nicht gesetzt"
     state["style_file"] = str(HOME / "stil.md") + ("" if (HOME / "stil.md").is_file() else " (noch leer)")
@@ -446,11 +451,57 @@ def cmd_doppelt(a):
           "hint": "Meist ist der spaetere Anlauf der gute. Vor dem Entfernen pruefen, ob es Absicht war."})
 
 
+def scene_cuts(video, limit):
+    _, err = ffmpeg("-i", Path(video).resolve(), "-an", "-vf",
+                    f"scale=320:-2,select='gt(scene,{limit})',showinfo", "-f", "null", "-", log="info")
+    return [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", err)]
+
+
 def cmd_szenen(a):
-    _, err = ffmpeg("-i", Path(a.video).resolve(), "-an", "-vf",
-                    f"scale=320:-2,select='gt(scene,{a.schwelle})',showinfo", "-f", "null", "-", log="info")
-    times = [round(float(t), 2) for t in re.findall(r"pts_time:([\d.]+)", err)]
+    times = scene_cuts(a.video, a.schwelle)
     show({"cuts": len(times), "times": times[:500]})
+
+
+def cmd_geraeusche(a):
+    show(listen_brief(listen(a.video, venv_python(), a.track)))
+
+
+def cmd_regie(a):
+    cuts = scene_cuts(a.video, 0.35) if a.szenen else []
+    show(script_book(a.video, cuts))
+
+
+def transcribe_result(video, lang, model):
+    with tempfile.TemporaryDirectory() as tmp:
+        wav, out = Path(tmp) / "ton.wav", Path(tmp) / "text.json"
+        ffmpeg("-i", video, "-map", "0:a:0", "-ac", "1", "-ar", "16000", wav)
+        run([venv_python(), "-c", WHISPER, wav, out, model, lang or "", "0"])
+        return load(out)["words"]
+
+
+def cmd_hoertest(a):
+    if not speech_ready():
+        raise Fehler("Die Spracherkennung ist nicht installiert (einrichten --sprache).")
+    plan = read_plan(a.plan)
+    if not plan["output"].is_file():
+        raise Fehler("Das fertige Video gibt es noch nicht. Erst schneiden.")
+    show(hearing_test(plan, plan_words(plan), lambda video: transcribe_result(video, a.lang, a.modell)))
+
+
+def cmd_verfolgen(a):
+    result, points = track(a.video, venv_python(), a.von, a.bis, a.bereich, a.name, a.bilder, a.sicher)
+    # Kontrollbild: gefundene Stelle rot eingerahmt
+    chosen = [points[round(i * (len(points) - 1) / 7)] for i in range(8)]
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, p in enumerate(chosen):
+            box = f"x=iw*{p[1] - p[3] / 2:.4f}:y=ih*{p[2] - p[4] / 2:.4f}:w=iw*{p[3]:.4f}:h=ih*{p[4]:.4f}"
+            ffmpeg("-ss", f"{p[0]:.3f}", "-i", Path(a.video).resolve(), "-frames:v", "1", "-vf",
+                   f"scale=480:-2,drawbox={box}:c=red:t=3", "-y", Path(tmp) / f"{i}.jpg")
+        target = Path(result["track"]).with_suffix(".jpg")
+        ffmpeg("-i", Path(tmp) / "%d.jpg", "-vf", "tile=4x2:padding=4", "-frames:v", "1", "-update", "1", "-y", target)
+    result["check_image"] = str(target)
+    result["times"] = [clock(p[0]) for p in chosen]
+    show(result)
 
 
 def cmd_xml(a):
@@ -638,13 +689,85 @@ def cmd_takt(a):
         if rise[i] >= max(3.0, 2.0 * sum(around) / len(around)) and rise[i] == max(
                 rise[max(0, i - 5):i + 6]) and (not hits or i - hits[-1] > 6):
             hits.append(i)
-    times = [round((i + 1) * step, 2) for i in hits]
-    result = {"hits": len(times), "times": times[:400]}
-    if len(times) > 8:
-        gaps = sorted(b - x for x, b in zip(times, times[1:]) if b - x < 2)
-        if gaps:
-            result["usual_gap_s"] = round(gaps[len(gaps) // 2], 2)
+    found = grid(rise, step)
+    show({"bpm": found["bpm"], "sure": found["sure"], "bars": found["bars"][:300], "beats": found["beats"][:600],
+          "strong_hits": [round((i + 1) * step, 2) for i in hits][:200],
+          "hint": "bars ist jeweils die Eins im Takt. Unter 0.3 bei sure ist das Tempo unsicher."})
+
+
+def cmd_montage(a):
+    source, music = Path(a.video).resolve(), Path(a.musik).resolve()
+    info = probe(source)
+    if a.zeiten:
+        moments = [seconds(t) for t in a.zeiten.split(",")]
+    else:
+        path = workdir(source) / "momente.json"
+        if not path.is_file():
+            raise Fehler("Bitte --zeiten angeben oder vorher momente ausfuehren.")
+        # die Einblendung kommt kurz nach dem Geschehen
+        moments = [max(0, e["t"] - 1) for e in load(path)["events"]]
+    if not moments:
+        raise Fehler("Es gibt keine Momente fuer die Montage.")
+    found = grid(*onsets(music))
+    start = seconds(a.start)
+    parts = montage(found, moments, seconds(a.laenge), a.schlaege, start, 0.4)
+    segments, skipped = [], []
+    for part, m in zip(parts, moments):
+        begin = round(max(0, part["start"]), 3)
+        if begin + part["length"] > info["duration"]:
+            skipped.append(clock(m))
+            continue
+        segments.append({"source": str(source), "start": begin, "end": round(begin + part["length"], 3), "volume_db": -8,
+                         "moments": [{"type": "punch", "t": round(max(0, part["hit"] - 0.12), 3), "hold": 0.25, "sound": False,
+                                      **({} if a.format == "long" else {"zoom": 1.4})}]})
+    if not segments:
+        raise Fehler("Kein Moment passt in das Video.")
+    target = Path(a.plan) if a.plan else workdir(source) / "plan-montage.json"
+    if target.exists() and not a.ersetzen:
+        raise Fehler(f"{target} gibt es schon. Mit --ersetzen ueberschreiben.")
+    save(target, {"format": a.format, "look": "gaming", "output": str(source.with_name(source.stem + "-montage.mp4")),
+                  "segments": segments, "music": {"file": str(music), "start": start, "volume_db": -8, "duck": False}})
+    result = {"plan": str(target), "bpm": found["bpm"], "sure": found["sure"], "segments": len(segments),
+              "length": clock(sum(s["end"] - s["start"] for s in segments))}
+    if len(moments) > len(parts):
+        result["not_used"] = [clock(m) for m in moments[len(parts):]]
+    if skipped:
+        result["too_close_to_end"] = skipped
     show(result)
+
+
+def cmd_thumbnail(a):
+    """Baut aus einem kurzen Plan ein Bild. Alles aus dem Schnittplan funktioniert auch hier."""
+    raw, source = load(a.plan), Path(a.plan).resolve()
+    target = Path(a.ziel).resolve()
+    if target.suffix.lower() not in (".jpg", ".png"):
+        raise Fehler("Das Ziel endet auf .jpg oder .png.")
+    if target.exists() and not a.ersetzen:
+        raise Fehler(f"{target} gibt es schon. Mit --ersetzen ueberschreiben.")
+    with tempfile.TemporaryDirectory(dir=source.parent) as tmp:
+        video = Path(tmp) / "bild.mp4"
+        raw.update(output=str(video), quality=10)
+        raw.setdefault("format", "long")
+        raw.setdefault("resolution", [1280, 720])
+        copy = source.with_name(f".{source.stem}-bild.json")
+        try:
+            save(copy, raw)
+            plan = read_plan(copy)
+            build(copy)
+        finally:
+            copy.unlink(missing_ok=True)
+        t = seconds(a.at) if a.at else plan["duration"] / 2
+        if t >= plan["duration"]:
+            raise Fehler("--at liegt hinter dem Ende.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for q in (2, 3, 5, 8, 12):
+            ffmpeg("-ss", f"{t:.3f}", "-i", video, "-frames:v", "1", "-update", "1", "-pix_fmt",
+                   "yuvj420p" if target.suffix.lower() == ".jpg" else "rgb24", "-q:v", q, "-y", target)
+            if target.stat().st_size < 1.95e6 or target.suffix.lower() == ".png":
+                break
+    size = target.stat().st_size / 1e6
+    show({"image": str(target), "size_mb": round(size, 2),
+          **({"warning": "Ueber 2 MB, fuer YouTube lieber .jpg nehmen."} if size > 2 else {})})
 
 
 def cmd_sync(a):
@@ -690,6 +813,7 @@ def main():
     s = add("einrichten", cmd_einrichten, "Prueft die Werkzeuge", False)
     s.add_argument("--sprache", action="store_true", help="installiert die Spracherkennung")
     s.add_argument("--bild", action="store_true", help="installiert Gesichts- und Schrifterkennung")
+    s.add_argument("--ton", action="store_true", help="installiert die Geraeusch-Erkennung")
     s.add_argument("--youtube", action="store_true", help="installiert die Abfrage beliebter Stellen")
     s = add("facecam", cmd_facecam, "Facecam im Bild finden")
     s.add_argument("--von", default="0")
@@ -746,11 +870,40 @@ def main():
     add("doppelt", cmd_doppelt, "Neu angesetzte Saetze finden")
     s = add("szenen", cmd_szenen, "Szenenwechsel finden")
     s.add_argument("--schwelle", type=float, default=0.35)
+    s = add("geraeusche", cmd_geraeusche, "Lachen, Schreie, Knalle, Musik erkennen")
+    s.add_argument("--track", type=int, default=0)
+    s = add("regie", cmd_regie, "Alles Bekannte auf einer Zeitachse")
+    s.add_argument("--szenen", action="store_true", help="Bildwechsel dazu, dauert laenger")
+    s = add("hoertest", cmd_hoertest, "Ist im fertigen Video alles zu verstehen?", False)
+    s.add_argument("plan")
+    s.add_argument("--lang")
+    s.add_argument("--modell", default="small")
+    s = add("verfolgen", cmd_verfolgen, "Ein Objekt im Bild verfolgen")
+    s.add_argument("--von", required=True)
+    s.add_argument("--bis")
+    s.add_argument("--bereich", required=True, help="x,y,breite,hoehe des Objekts bei --von")
+    s.add_argument("--name")
+    s.add_argument("--bilder", type=int, default=15, choices=range(5, 61), metavar="5-60", help="Bilder pro Sekunde")
+    s.add_argument("--sicher", type=float, default=0.35)
     s = add("xml", cmd_xml, "Schnitt fuer Premiere oder DaVinci Resolve", False)
     s.add_argument("plan")
     s.add_argument("--ersetzen", action="store_true")
     s = add("takt", cmd_takt, "Schlaege in Musik finden", False)
     s.add_argument("datei")
+    s = add("montage", cmd_montage, "Momente im Takt der Musik schneiden")
+    s.add_argument("musik")
+    s.add_argument("--zeiten", help="Hoehepunkte, z. B. 12.5,48,1:32")
+    s.add_argument("--laenge", default="45")
+    s.add_argument("--schlaege", type=int, default=4, choices=(1, 2, 4, 8, 16), help="Schlaege je Schnitt")
+    s.add_argument("--start", default="0", help="Einstieg in die Musik")
+    s.add_argument("--format", default="long", choices=sorted(SIZES))
+    s.add_argument("--plan")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("thumbnail", cmd_thumbnail, "Vorschaubild aus einem Plan", False)
+    s.add_argument("plan")
+    s.add_argument("ziel")
+    s.add_argument("--at")
+    s.add_argument("--ersetzen", action="store_true")
     s = add("sync", cmd_sync, "Zwei Aufnahmen zueinander ausrichten")
     s.add_argument("zweites")
     s.add_argument("--max", type=float, default=30, help="groesster Versatz in Sekunden")
@@ -770,6 +923,7 @@ def main():
     s = add("schneiden", cmd_schneiden, "Video nach Plan bauen", False)
     s.add_argument("plan")
     s.add_argument("--vorschau", action="store_true")
+    s.add_argument("--schnell", action="store_true", help="mit der Grafikkarte rechnen, wenn es geht")
     s.add_argument("--ersetzen", action="store_true")
     s = add("pruefen", cmd_pruefen, "Fertiges Video pruefen", False)
     s.add_argument("plan")

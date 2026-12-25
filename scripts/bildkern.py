@@ -241,9 +241,65 @@ def match_events(job):
     return {"looked": looked, "hits": hits}
 
 
+# ------------------------------------------------------------ Verfolgen
+
+def follow_object(job):
+    width = 960
+    h = round(width * job["height"] / job["width"] / 2) * 2
+    params = cv2.TrackerVit_Params()
+    params.net = job["model"]
+    tracker = cv2.TrackerVit_create(params)
+    x, y, aw, ah = job["area"]
+    box = [int(x * width), int(y * h), max(8, int(aw * width)), max(8, int(ah * h))]
+    size = h * width * 3
+    cmd = [job["ffmpeg"], "-v", "error", "-nostdin", "-ss", f"{job['start']:.3f}", "-t", f"{job['end'] - job['start']:.3f}",
+           "-i", job["video"], "-an", "-vf", f"fps={job['rate']}:start_time=0,scale={width}:{h}", "-f", "rawvideo",
+           "-pix_fmt", "bgr24", "-"]
+    points, lost, weak, before = [], None, 0, None
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=size) as p:
+        i = 0
+        while True:
+            raw = p.stdout.read(size)
+            if len(raw) < size:
+                break
+            img = np.frombuffer(raw, np.uint8).reshape(h, width, 3)
+            t = job["start"] + i / job["rate"]
+            small = cv2.resize(cv2.cvtColor(img, cv2.COLOR_BGR2HSV), (64, 36))
+            look = cv2.normalize(cv2.calcHist([small], [0, 1], None, [16, 8], [0, 180, 0, 256]), None).flatten()
+            # Bildwechsel: dahinter ist es ein anderes Bild, die Spur endet hier
+            if before is not None and cv2.compareHist(before, look, cv2.HISTCMP_CORREL) < 0.4:
+                lost = {"t": round(t, 2), "why": "Bildwechsel"}
+                break
+            before = look
+            if i == 0:
+                tracker.init(img, tuple(box))
+                sure = 1.0
+            else:
+                ok, box = tracker.update(img)
+                sure = float(tracker.getTrackingScore()) if ok else 0.0
+            weak = weak + 1 if sure < job["need"] else 0
+            if weak >= max(3, job["rate"] // 3):
+                lost = {"t": round(t - weak / job["rate"], 2), "why": "aus den Augen verloren"}
+                points = points[:-weak + 1] if weak > 1 else points
+                break
+            bx, by, bw, bh = box
+            points.append([round(t, 3), round((bx + bw / 2) / width, 4), round((by + bh / 2) / h, 4),
+                           round(bw / width, 4), round(bh / h, 4), round(sure, 2)])
+            i += 1
+        p.kill()
+    if len(points) < 2:
+        return {"error": "Das Objekt liess sich nicht verfolgen. Den Bereich enger um das Objekt legen."}
+    # Zittern glaetten, Anfang und Ende bleiben stehen
+    data = np.array(points)
+    n = 3 if job["rate"] <= 12 else 5
+    pad = np.pad(data[:, 1:5], ((n // 2, n // 2), (0, 0)), mode="edge")
+    data[:, 1:5] = np.stack([np.convolve(pad[:, k], np.ones(n) / n, mode="valid") for k in range(4)], axis=1)
+    return {"points": [[round(float(v), 4) for v in row] for row in data], "lost": lost}
+
+
 if __name__ == "__main__":
     with open(sys.argv[2], encoding="utf-8") as f:
         task = json.load(f)
-    answer = {"gesicht": face_camera, "schrift": read_events, "vorlage": match_events}[sys.argv[1]](task)
+    answer = {"gesicht": face_camera, "schrift": read_events, "vorlage": match_events, "spur": follow_object}[sys.argv[1]](task)
     with open(sys.argv[3], "w", encoding="utf-8") as f:
         json.dump(answer, f, ensure_ascii=False)

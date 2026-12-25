@@ -9,13 +9,16 @@ import shutil
 import sys
 import tempfile
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import effekte as fx
-from basis import RATE, Fehler, clock, ffmpeg, graph_option, load, nice_fps, probe, seconds, workdir
+from basis import (HOME, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph_option, load, nice_fps, probe, save,
+                   seconds, workdir)
 from effekte import f, number, only
 from klang import effect_file
 from looks import expand
+from spuren import as_keys, clamp, spur, thin, through_camera, to_picture
 
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
 PLAN_KEYS = {"format", "output", "segments", "captions", "caption_style", "fps", "resolution", "replace",
@@ -108,6 +111,10 @@ def read_plan(path, preview=False):
         at += seg["frames"]
         for side in ("fade_in", "fade_out"):
             number(seg.setdefault(side, 0), f"{where}: {side}", 0, seg["length"])
+        attach_tracks(plan, seg, where)
+        for e in seg.get("effects", []) if isinstance(seg.get("effects"), list) else []:
+            if isinstance(e, dict) and "track" in e:
+                hide_track(plan, seg, e, existing(base, e["track"], where), where)
         seg["effects"] = fx.check_effects(seg.get("effects", []), seg["length"], where)
         for e in seg["effects"]:
             if e["type"] == "lut":
@@ -200,6 +207,16 @@ def read_segment(plan, seg, i, base):
     if seg["layout"] == "split":
         fx.rect(seg.get("cam"), f"{where}: cam")
         number(seg.setdefault("cam_height", 0.35), f"{where}: cam_height", 0.1, 0.9)
+    if isinstance(seg.get("follow"), str):
+        seg["follow_track"] = existing(base, seg.pop("follow"), where)
+        if seg["layout"] not in ("crop", "split"):
+            raise Fehler(f"{where}: follow geht nur mit layout crop oder split.")
+    if isinstance(seg.get("camera"), dict):
+        only(seg["camera"], {"track", "zoom", "ease_in"}, f"{where}: camera")
+        cam = seg.pop("camera")
+        seg["camera_track"] = (existing(base, cam.get("track"), where),
+                               number(cam.get("zoom", 1.8), f"{where}: camera.zoom", 1, 8),
+                               number(cam.get("ease_in", 0.5), f"{where}: camera.ease_in", 0, 10))
     if "follow" in seg:
         if seg["layout"] not in ("crop", "split"):
             raise Fehler(f"{where}: follow geht nur mit layout crop oder split.")
@@ -207,6 +224,65 @@ def read_segment(plan, seg, i, base):
     if "camera" in seg:
         seg["camera"] = fx.keyframes(seg["camera"], fx.CAMERA, f"{where}: camera", focus=True)
     seg["sound_chain"] = fx.sound_chain(seg.get("audio_effects", []), where)
+
+
+def attach_tracks(plan, seg, where):
+    if "follow_track" in seg:
+        pts = thin(spur(seg["follow_track"], seg, where))
+        seg["follow"] = as_keys(pts, ("x", "y"))
+    if "camera_track" in seg:
+        path, zoom, ease = seg["camera_track"]
+        pts = [(p[0], *to_picture(plan, seg, max(0, p[0]), p[1], p[2], where)[:2]) for p in spur(path, seg, where)]
+        keys = as_keys(thin(pts), ("x", "y"))
+        for k in keys:
+            k.update(x=clamp(k["x"]), y=clamp(k["y"]), rotate=0, zoom=zoom)
+        if ease and keys[-1]["t"] > ease:
+            first = {"t": 0.0, "x": 0.5, "y": 0.5, "zoom": 1, "rotate": 0, "ease": "smooth"}
+            keys = [first] + [k for k in keys if k["t"] >= ease]
+            keys[1]["ease"] = "smooth"
+        seg["camera"] = keys
+
+
+def hide_track(plan, seg, e, path, where):
+    """Macht aus einer Spur einen mitwandernden verdeckten Bereich."""
+    if e.get("type") != "hide":
+        raise Fehler(f"{where}: track geht nur bei hide.")
+    e.pop("track")
+    grow = number(e.pop("grow", 1.35), f"{where}: grow", 1, 4)
+    span = (seconds(e.get("from", 0)), seconds(e.get("to", seg["length"])))
+    pts = spur(path, seg, where, cover=(span[0], min(span[1], seg["length"])))
+    pts = [p for p in pts if span[0] - 0.2 <= p[0] <= span[1] + 0.2]
+    w, h = plan["resolution"]
+    info = plan.info(seg["file"])
+    out, bw, bh = [], 0.0, 0.0
+    for p in pts:
+        x, y, s = to_picture(plan, seg, max(0, p[0]), p[1], p[2], where)
+        bw, bh = max(bw, p[3] * info["width"] * s / w * grow), max(bh, p[4] * info["height"] * s / h * grow)
+        out.append((p[0], x, y))
+    bw, bh = min(1, max(bw, 0.02)), min(1, max(bh, 0.02))
+    e["area"] = [0, 0, round(bw, 4), round(bh, 4)]
+    e["path"] = [{**k, "x": clamp(k["x"] - bw / 2, 0, 1 - bw), "y": clamp(k["y"] - bh / 2, 0, 1 - bh)}
+                 for k in as_keys(thin(out), ("x", "y"))]
+
+
+def pinned(plan, item, path, where):
+    """Punkte im fertigen Bild fuer Ebenen und Texte, Zeit ab Beginn des Eintrags."""
+    if "segment" not in item:
+        raise Fehler(f"{where}: track braucht segment, damit klar ist, wozu die Spur gehoert.")
+    seg = plan["segments"][item["segment"] - 1]
+    dx = number(item.pop("dx", 0), f"{where}: dx", -1, 1)
+    dy = number(item.pop("dy", 0), f"{where}: dy", -1, 1)
+    pts = []
+    for p in spur(path, seg, where):
+        t = max(0, p[0])
+        x, y = through_camera(seg, t, *to_picture(plan, seg, t, p[1], p[2], where)[:2])
+        pts.append((seg["at"] + p[0] - item["at"], clamp(x + dx, -1, 2), clamp(y + dy, -1, 2)))
+    inside = [p for p in pts if -0.3 <= p[0] <= item["end"] - item["at"] + 0.3]
+    if len(inside) < 2:
+        raise Fehler(f"{where}: zu dieser Zeit gibt es keine Spur.")
+    # nur so lange zeigen, wie das Objekt bekannt ist
+    item["end"] = min(item["end"], item["at"] + inside[-1][0] + 0.1)
+    return as_keys(thin(inside), ("x", "y"))
 
 
 def place(plan, item, where, length=None):
@@ -239,6 +315,8 @@ def read_layers(plan, base):
             raise Fehler(f"{name} ist eine Liste.")
     for i, o in enumerate(plan["overlays"], 1):
         where = f"Ebene {i}"
+        spot = existing(base, o.pop("track"), where) if "track" in o else None
+        pins = {k: o.pop(k) for k in ("dx", "dy") if spot and k in o}
         fx.check_overlay(o, where)
         o["file"] = existing(base, o["file"], where)
         info = plan.info(o["file"])
@@ -251,6 +329,8 @@ def read_layers(plan, base):
         place(plan, o, where, info["duration"] - o["start"] if moving and not o.get("loop") else None)
         if moving and not o.get("loop"):
             o["end"] = min(o["end"], o["at"] + info["duration"] - o["start"])
+        if spot:
+            o["path"] = pinned(plan, {**o, **pins}, spot, where)
         if "volume_db" in o:
             if not info["audio_tracks"]:
                 raise Fehler(f"{where}: {o['file'].name} hat keinen Ton, volume_db weglassen.")
@@ -280,8 +360,19 @@ def read_layers(plan, base):
         if snd.get("captions") and not (workdir(snd["file"]) / "text.json").is_file():
             raise Fehler(f"{where}: fuer captions zuerst den Text dieser Datei erkennen.")
     for i, t in enumerate(plan["texts"], 1):
+        spot = existing(base, t.pop("track"), f"Text {i}") if "track" in t else None
+        pins = {k: t.pop(k) for k in ("dx", "dy") if spot and k in t}
         fx.check_text(t, f"Text {i}")
         place(plan, t, f"Text {i}")
+        if spot:
+            if "count" in t or t.get("animation", "fade") not in ("none", "fade"):
+                raise Fehler(f"Text {i}: mit track gehen nur animation none und fade.")
+            mark = {**t, **pins}
+            t["keys"] = pinned(plan, mark, spot, f"Text {i}")
+            if "text" in t:  # Schrift soll am Rand lesbar bleiben
+                for k in t["keys"]:
+                    k.update(x=clamp(k["x"], 0.06, 0.94), y=clamp(k["y"], 0.05, 0.95))
+            t["end"] = mark["end"]
     plan["effects"] = fx.check_effects(plan.get("effects", []), plan["duration"], "Gesamtes Video")
     for e in plan["effects"]:
         if e["type"] == "lut":
@@ -514,8 +605,34 @@ def picture_filter(plan, seg, tag, lut_name, stable):
     return body + ",setsar=1,format=yuv420p[v]"
 
 
+def gpu_encoder():
+    """Probiert aus, ob die Grafikkarte Videos rechnen kann. Ergebnis gilt je FFmpeg-Fassung."""
+    memory = HOME / "grafikkarte.json"
+    version = ffmpeg_version()
+    if memory.is_file() and (known := load(memory)).get("version") == version:
+        return known["encoder"]
+    found = None
+    for name in ("h264_nvenc", "h264_qsv", "h264_amf", "h264_videotoolbox"):
+        try:
+            ffmpeg("-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=1", "-c:v", name, "-pix_fmt", "yuv420p", "-f", "null", "-")
+            found = name
+            break
+        except Fehler:
+            continue
+    save(memory, {"version": version, "encoder": found})
+    return found
+
+
 def encoder(plan, preset, crf, joinable=True):
     fps = plan["fps"]
+    if plan.get("_gpu"):
+        q = str(crf + 2)
+        how = {"h264_nvenc": ["-preset", "p5", "-rc", "vbr", "-cq", q, "-b:v", "0"],
+               "h264_qsv": ["-preset", "medium", "-global_quality", q],
+               "h264_amf": ["-quality", "quality", "-rc", "cqp", "-qp_i", q, "-qp_p", q],
+               "h264_videotoolbox": ["-q:v", str(max(30, 100 - 2 * crf))]}[plan["_gpu"]]
+        return ["-r", f"{fps.numerator}/{fps.denominator}", "-c:v", plan["_gpu"], *how, "-pix_fmt", "yuv420p",
+                "-g", str(round(float(fps) * 2)), "-video_track_timescale", "90000", "-an", "-y"]
     # stitchable: Teile mit gleicher Qualitaet lassen sich ohne Neuberechnung verbinden
     extra = ["-x264-params", "stitchable=1"] if joinable else []
     return ["-r", f"{fps.numerator}/{fps.denominator}", "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
@@ -751,7 +868,8 @@ def final_pass(plan, tmp, preset, crf, has_text):
 
 def fingerprint(plan, seg, code):
     """Gleicher Abschnitt, gleiche Dateien, gleiches Programm: dann muss nichts neu berechnet werden."""
-    skip = {"first", "at", "overlap", "transition", "chapter", "text", "captions", "note"}
+    skip = {"first", "at", "overlap", "transition", "chapter", "text", "captions", "note",
+            "follow_track", "camera_track"}
     files = [seg["file"], seg["audio_file"], *(e["file"] for e in seg["effects"] if e["type"] == "lut")]
     state = [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in files if p]
     engine = [Path(__file__).with_name(n).read_bytes() for n in ("bauen.py", "effekte.py", "basis.py")]
@@ -771,8 +889,23 @@ def tidy(store, most=8e9):
             p.unlink()
 
 
-def build(path, preview=False, replace=False):
+def build(path, preview=False, replace=False, gpu=False):
+    card = gpu_encoder() if gpu else None
+    if gpu and not card:
+        print("Keine passende Grafikkarte gefunden, es rechnet der Prozessor.", file=sys.stderr, flush=True)
+    if card:
+        try:
+            return build_with(path, preview, replace, card)
+        except Fehler as e:
+            if "ffmpeg" not in str(e):
+                raise
+            print("Die Grafikkarte hat abgebrochen, der Prozessor uebernimmt.", file=sys.stderr, flush=True)
+    return build_with(path, preview, replace, None)
+
+
+def build_with(path, preview, replace, card):
     plan = read_plan(path, preview)
+    plan["_gpu"] = card
     out = plan["output"]
     if preview:
         out = out.with_name(out.stem + "-vorschau.mp4")
@@ -792,21 +925,32 @@ def build(path, preview=False, replace=False):
                        max(10, crf - 5) if layered and not preview else crf)
         store = Path(path).resolve().parent / "zwischenspeicher"
         store.mkdir(exist_ok=True)
-        for i, seg in enumerate(plan["segments"]):
+        done = [0]
+
+        def make(i):
+            seg = plan["segments"][i]
             key = fingerprint(plan, seg, code)
             kept = [store / f"{key}{end}" for end in (".mp4", ".wav")]
             made = [Path(tmp) / f"s{i:04d}{end}" for end in (".mp4", ".wav")]
-            if all(k.is_file() for k in kept):
+            old = all(k.is_file() for k in kept)
+            if old:
                 for k, m in zip(kept, made):
                     shutil.copyfile(k, m)
                     os.utime(k)
-                print(f"Abschnitt {i + 1} von {total} unveraendert", file=sys.stderr, flush=True)
-                continue
-            render_segment(plan, seg, i, tmp, code)
-            for k, m in zip(kept, made):
-                shutil.copyfile(m, k.with_suffix(".neu"))
-                os.replace(k.with_suffix(".neu"), k)
-            print(f"Abschnitt {i + 1} von {total} fertig", file=sys.stderr, flush=True)
+            else:
+                render_segment(plan, seg, i, tmp, code)
+                for k, m in zip(kept, made):
+                    fresh = k.with_name(f"{k.stem}-{i}{k.suffix}.neu")
+                    shutil.copyfile(m, fresh)
+                    os.replace(fresh, k)
+            done[0] += 1
+            print(f"{done[0]} von {total}: Abschnitt {i + 1} {'unveraendert' if old else 'fertig'}",
+                  file=sys.stderr, flush=True)
+
+        # Mehrere Abschnitte gleichzeitig, sonst langweilen sich grosse Prozessoren
+        with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) // 4))) as pool:
+            for _ in pool.map(make, range(total)):
+                pass
         tidy(store)
         (Path(tmp) / "liste.txt").write_text(
             "".join(f"file '{p}'\n" for p in pieces(plan, tmp, code)), encoding="utf-8")

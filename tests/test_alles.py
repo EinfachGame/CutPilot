@@ -121,12 +121,40 @@ def main(box):
     check("Fassungen", lambda: len(cli("fassungen", box / "short.json", "long", "square", "portrait")) == 3)
     check("Kritik", lambda: "notes" in cli("kritik", box / "short.json"))
     check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
+    check("Takt", lambda: beat(box))
+    check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
+                                "--plan", box / "montage.json")["segments"] == 4 and bool(cli("schneiden", box / "montage.json", "--vorschau")))
+    check("Thumbnail", lambda: (box / "bild.json").write_text(json.dumps({"segments": [
+        {"source": str(video), "start": 3, "freeze": .3}], "texts": [{"text": "HA", "segment": 1, "animation": "none"}]}))
+        and cli("thumbnail", box / "bild.json", box / "bild.jpg")["size_mb"] < 2)
+    check("Spur an Ausschnitt, Kamera, Text, Ebene, Verdeckung", lambda: tracks(box, video, render, clip))
     check("Fehler werden verstaendlich gemeldet", lambda: all([
         cli("analyse", box / "fehlt.mp4", fail=True), cli("bilder", video, "--at", 99, fail=True),
         cli("laden", "https://example.com/a.mp3", box / "a.mp3", fail=True)]))
     check("Original bleibt geschuetzt", lambda: (box / "o.json").write_text(json.dumps(
         {"format": "long", "output": str(video), "segments": [clip(0, 1)]})) and cli("schneiden", box / "o.json", "--ersetzen", fail=True))
     check("Bild und Ton bleiben gleich", lambda: in_sync(box))
+
+
+def beat(box):
+    ff("-f", "lavfi", "-i", "aevalsrc='0.8*sin(2*PI*80*t)*exp(-18*mod(t,0.5))':d=20", box / "takt.wav")
+    found = cli("takt", box / "takt.wav")
+    off = max(abs(b * 2 - round(b * 2)) / 2 for b in found["beats"])
+    return True if abs(found["bpm"] - 120) < 0.5 and off < 0.04 else f"{found['bpm']} bpm, {off * 1000:.0f} ms daneben"
+
+
+def tracks(box, video, render, clip):
+    path = box / "spur.json"
+    path.write_text(json.dumps({"video": str(video.resolve()), "points": [
+        [1 + i / 10, .3 + i * .008, .5 + .1 * (i % 7) / 7, .1, .2, .9] for i in range(41)]}), encoding="utf-8")
+    good = render("spurplan", [clip(1, 4, effects=[{"type": "hide", "track": "spur.json"}]), clip(1, 4, camera={"track": "spur.json"}),
+                           clip(1, 5, speed=2)],
+                  texts=[{"text": "da", "segment": 3, "track": "spur.json", "dy": -.1}],
+                  overlays=[{"file": "foto.png", "segment": 3, "track": "spur.json", "width": .1}])
+    (box / "kurz.json").write_text(json.dumps({"format": "long", "output": "k.mp4", "segments": [
+        clip(1, 9, effects=[{"type": "hide", "track": "spur.json"}])]}))
+    # reicht die Spur nicht, darf nichts Verdecktes sichtbar werden
+    return good if good is not True else cli("schneiden", box / "kurz.json", fail=True)
 
 
 def in_sync(box):
