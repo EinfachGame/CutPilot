@@ -148,7 +148,8 @@ def probe(source):
     tags = {k.lower(): str(v) for k, v in (data["format"].get("tags") or {}).items()}
     info = {"file": str(source.resolve()), "still": still, "own": tags.get("comment") == OWN,
             "duration": 0.0 if still else float(data["format"].get("duration", 0)),
-            "audio_tracks": len(audio), "has_video": bool(video)}
+            "audio_tracks": len(audio),
+            "audio_titles": [str((s.get("tags") or {}).get("title", "")) for s in audio], "has_video": bool(video)}
     if video:
         v = video[0]
         w, h = v["width"], v["height"]

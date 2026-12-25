@@ -139,6 +139,7 @@ def main(box):
     check("Stempel bricht nicht um", lambda: one_line(box, render))
     check("Aehms erkennen", spoken_noise)
     check("Untertitel brechen sinnvoll um", caption_breaks)
+    check("Mikrofon und Spiel getrennt", lambda: two_tracks(box))
     check("Schwarze Stellen", lambda: black_spots(box))
     check("Messraster", lambda: Path(cli("standbild", video, "--at", 2, "--raster", "--bereich", ".5,.5,.3,.3")["image"]).is_file())
     check("Lautheit trotz grosser Unterschiede", lambda: loud_enough(box, render))
@@ -235,6 +236,28 @@ def caption_breaks():
     words[2]["cut"] = True
     got = [" ".join(w["w"] for w in g) for g in bauen.groups(words, 3)]
     return got[0] == "Nein, nein," and all("Platz" not in g or "3" in g for g in got) or str(got)
+
+
+def two_tracks(box):
+    """Wie bei OBS: Gesamtspur, Spiel, Mikrofon, leere Spur. Danach dasselbe ohne Gesamtspur."""
+    from tonspuren import levels, roles
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=20", "-f", "lavfi", "-i", "anoisesrc=c=pink:a=0.3:d=20:seed=3",
+       "-f", "lavfi", "-i", "aevalsrc='if(between(mod(t,10),4,7),0.3*(1+0.5*sin(12*t))*sin(2*PI*220*t),0)':d=20",
+       "-f", "lavfi", "-t", "20", "-i", "anullsrc=r=48000:cl=mono",
+       "-filter_complex", "[1:a]asplit[g1][g2];[2:a]asplit[m1][m2];[g1][m1]amix=normalize=0[all]",
+       "-map", "0:v", "-map", "[all]", "-map", "[g2]", "-map", "[m2]", "-map", "3:a", "-c:v", "libx264", "-preset", "ultrafast",
+       "-c:a", "aac", box / "obs.mkv")
+    got = roles(box / "obs.mkv")
+    if (got["mic"], got["others"], got["whole"], got["silent"]) != (2, [1], [0], [3]):
+        return str(got)
+    (box / "obs.json").write_text(json.dumps({"format": "long", "resolution": [320, 180], "output": "obs-fertig.mp4",
+                                              "segments": [{"source": "obs.mkv", "start": 0, "end": 20}]}), encoding="utf-8")
+    bauen.build(box / "obs.json")
+    # Oberhalb der Stimme gemessen bleibt nur das Spiel: Es muss waehrend der Stimme leiser sein
+    ff("-i", box / "obs-fertig.mp4", "-af", "highpass=f=2500,highpass=f=2500", "-ar", "8000", box / "hoch.wav")
+    db = levels(box / "hoch.wav", 0)
+    free, under = sum(db[10:35]) / 25, sum(db[50:65]) / 15
+    return free - under > 5 or f"Spiel allein {free:.1f} dB, unter der Stimme {under:.1f} dB"
 
 
 def black_spots(box):

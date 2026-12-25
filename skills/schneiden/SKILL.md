@@ -22,7 +22,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 
 | Befehl | Zweck |
 |---|---|
-| `analyse VIDEO` | Länge, Format, Pausen, laute Momente |
+| `analyse VIDEO` | Länge, Format, Pausen, laute Momente. `sound` sagt bei mehreren Tonspuren, welche das Mikrofon ist; Text, Pausen und Geräusche nehmen sie dann von selbst |
 | `text VIDEO --lang de --namen "Netherite, Zabex"` | Gesprochenes mit Zeiten, Ergebnis in `text.txt`. Bei vielen Fehlern `--neu --modell large-v3-turbo` (genauer, langsamer) |
 | `bilder VIDEO --von 1:00 --bis 2:00 --anzahl 12` | Übersichtsbild, danach mit Read ansehen; `--at` für genaue Zeiten |
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |

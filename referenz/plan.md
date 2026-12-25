@@ -54,7 +54,8 @@ Sie laufen in dieser Reihenfolge. Genau eine Quelle je Abschnitt:
 | `transition` | Übergang vom vorigen Abschnitt: `"fade"` oder `{"type":"wipeleft","duration":0.4}`. Beide überlappen, das Video wird um die Dauer kürzer |
 | `fade_in`, `fade_out` | aus und in Schwarz, in Sekunden |
 | `stabilize` | verwackelte Kamera beruhigen |
-| `track` | Tonspur ab 0. Aufnahmeprogramme legen Mikrofon und Spiel oft getrennt ab |
+| `track` | nur diese eine Tonspur nehmen, ab 0. Meist unnötig, siehe `mix` |
+| `mix` | Hat die Aufnahme getrennte Spuren für Mikrofon und Spiel (OBS), werden sie von selbst gemischt und das Spiel unter der Stimme leiser. Anpassen: `{"voice":1,"game":0,"game_db":-4,"duck":true}`, `game_db` macht das Spiel leiser oder lauter, `false` schaltet das Mischen ab. Geht im Abschnitt und für den ganzen Plan |
 | `audio` | bereinigte Tondatei für das ganze Original, ersetzt den Ton |
 | `mute`, `volume_db` | stumm, lauter oder leiser |
 | `text` | Zeile oben im Bild über den ganzen Abschnitt |

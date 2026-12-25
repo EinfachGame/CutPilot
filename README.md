@@ -6,6 +6,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 
 - Langvideos, hochkante Shorts und quadratische Videos
 - Rohschnitt ohne Pausen und Ähms, Versprecher und doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
+- OBS-Aufnahmen mit getrennten Tonspuren: Mikrofon erkennen, mit dem Spiel mischen, Spiel unter der Stimme leiser
 - Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
 - Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
 - Minikarte, Leben oder Platzierung im Hochformat als kleine Ausschnitte mitlaufen lassen

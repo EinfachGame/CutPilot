@@ -6,7 +6,6 @@ optional und liegt in einer eigenen Umgebung unter ~/.videoschnitt.
 Originalvideos werden nur gelesen, nie veraendert.
 """
 import argparse
-import array
 import difflib
 import json
 import math
@@ -28,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from basis import (HOME, Fehler, clock, ffmpeg, load, probe, run, save, seconds,  # noqa: E402
                    show, tool, workdir)
 import effekte as fx  # noqa: E402
+from tonspuren import levels, roles, words_for  # noqa: E402
 from ansicht import write_page  # noqa: E402
 from bauen import build, measure, plan_words, read_plan  # noqa: E402
 from erkennen import cut_person, find_cam, find_events, follow_number, parse_area, popular, track, watch  # noqa: E402
@@ -40,28 +40,6 @@ from uebergabe import write_xml  # noqa: E402
 
 
 # ---------------------------------------------------------------- Analyse
-
-def levels(source, track, step=0.1):
-    """Lautstaerke in dB pro 0,1 Sekunde."""
-    rate = 8000
-    size = int(rate * step)
-    cmd = [tool("ffmpeg"), "-v", "error", "-nostdin", "-i", str(source), "-map",
-           f"0:a:{track}", "-ac", "1", "-ar", str(rate), "-f", "s16le", "-"]
-    out = []
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as p:
-        while True:
-            raw = p.stdout.read(size * 2)
-            if len(raw) < size * 2:
-                break
-            a = array.array("h", raw)
-            if sys.byteorder == "big":
-                a.byteswap()
-            power = sum(map(operator.mul, a, a)) / size
-            out.append(max(-70.0, 10 * math.log10(max(power, 1e-3) / 32768 ** 2)))
-    if p.returncode:
-        raise Fehler("Die Tonspur konnte nicht gelesen werden.")
-    return out
-
 
 def quiet_parts(db, step=0.1, shortest=0.7):
     if not db:
@@ -102,7 +80,15 @@ def loud_moments(db, step=0.1, count=25, distance=15):
     return sorted(chosen, key=lambda c: c["t"])
 
 
+def pick_track(a):
+    """Ohne Angabe: die Mikrofonspur, sonst die erste brauchbare."""
+    if a.track is None:
+        got = roles(a.video)
+        a.track = got["use"] if got["mic"] is None else got["mic"]
+
+
 def cmd_analyse(a):
+    pick_track(a)
     info = probe(a.video)
     if a.track and a.track >= info["audio_tracks"]:
         raise Fehler(f"Tonspur {a.track} gibt es nicht (vorhanden: {info['audio_tracks']}).")
@@ -114,6 +100,8 @@ def cmd_analyse(a):
     else:
         info["pauses"], info["loud_moments"] = [], []
     info["track"] = a.track
+    if info["audio_tracks"] > 1:
+        info["sound"] = words_for(roles(a.video))
     if info["has_video"] and not info["still"] and info["duration"] > 1:
         # Abgebrochene Aufnahmen nennen oft eine Laenge, haben hinten aber keine Bilder
         last = max(0, info["video_duration"] - 0.8)
@@ -370,6 +358,7 @@ def export_audio(video, track, target, start=0.0, end=None):
 
 
 def cmd_ton(a):
+    pick_track(a)
     info = probe(a.video)
     if a.track >= info["audio_tracks"]:
         raise Fehler("Dieses Video hat keine passende Tonspur.")
@@ -411,6 +400,7 @@ def cmd_laden(a):
 
 
 def cmd_text(a):
+    pick_track(a)
     info = probe(a.video)
     if a.track >= info["audio_tracks"]:
         raise Fehler("Dieses Video hat keine passende Tonspur.")
@@ -519,6 +509,7 @@ def cmd_szenen(a):
 
 
 def cmd_geraeusche(a):
+    pick_track(a)
     show(listen_brief(listen(a.video, venv_python(), a.track)))
 
 
@@ -964,14 +955,14 @@ def main():
     s.add_argument("formate", nargs="+", choices=sorted(SIZES))
     s.add_argument("--ersetzen", action="store_true")
     s = add("analyse", cmd_analyse, "Laenge, Pausen und laute Momente")
-    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--track", type=int, help="Tonspur ab 0, ohne Angabe das Mikrofon")
     s = add("bilder", cmd_bilder, "Uebersicht aus Einzelbildern")
     s.add_argument("--von", default="0")
     s.add_argument("--bis")
     s.add_argument("--anzahl", type=int, default=12, choices=range(1, 25), metavar="1-24")
     s.add_argument("--at", nargs="+", help="genaue Zeiten")
     s = add("text", cmd_text, "Gesprochenes erkennen")
-    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--track", type=int, help="Tonspur ab 0, ohne Angabe das Mikrofon")
     s.add_argument("--modell", default="small")
     s.add_argument("--lang", help="z. B. de")
     s.add_argument("--namen", help="Namen und Fachwoerter, damit sie richtig erkannt werden")
@@ -980,7 +971,7 @@ def main():
     s.add_argument("--elevenlabs", action="store_true", help="ueber ELEVENLABS_API_KEY, kostet Credits")
     s.add_argument("--importieren", metavar="DATEI", help="JSON, SRT oder VTT uebernehmen")
     s = add("ton", cmd_ton, "Ton als Datei speichern")
-    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--track", type=int, help="Tonspur ab 0, ohne Angabe das Mikrofon")
     s.add_argument("--von", default="0")
     s.add_argument("--bis")
     s.add_argument("--wav", action="store_true")
@@ -990,7 +981,7 @@ def main():
     s = add("szenen", cmd_szenen, "Szenenwechsel finden")
     s.add_argument("--schwelle", type=float, default=0.35)
     s = add("geraeusche", cmd_geraeusche, "Lachen, Schreie, Knalle, Musik erkennen")
-    s.add_argument("--track", type=int, default=0)
+    s.add_argument("--track", type=int, help="Tonspur ab 0, ohne Angabe das Mikrofon")
     s = add("regie", cmd_regie, "Alles Bekannte auf einer Zeitachse")
     s.add_argument("--szenen", action="store_true", help="Bildwechsel dazu, dauert laenger")
     s = add("hoertest", cmd_hoertest, "Ist im fertigen Video alles zu verstehen?", False)

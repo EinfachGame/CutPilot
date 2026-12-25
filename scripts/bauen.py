@@ -18,16 +18,17 @@ from basis import (HOME, OWN, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph
 from effekte import f, number, only
 from klang import effect_file
 from looks import expand
+from tonspuren import mixdown, roles
 from spuren import as_keys, clamp, spur, thin, through_camera, to_picture
 
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
 PLAN_KEYS = {"format", "output", "segments", "captions", "caption_style", "fps", "resolution", "replace",
              "music", "sounds", "overlays", "texts", "effects", "progress_bar", "loudness", "quality", "codec",
-             "look", "outro", "jump_zoom", "hud"}
+             "look", "outro", "jump_zoom", "hud", "mix"}
 SEGMENT_KEYS = {"source", "image", "background", "start", "end", "duration", "speed", "zoom", "x", "y", "follow",
                 "layout", "cam", "cam_height", "camera", "effects", "stabilize", "smooth_slowmo", "reverse",
                 "freeze", "transition", "fade_in", "fade_out", "track", "audio", "mute", "volume_db",
-                "audio_effects", "text", "chapter", "captions", "moments", "hud"}
+                "audio_effects", "text", "chapter", "captions", "moments", "hud", "mix"}
 TRANSITIONS = {"fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "wipeup", "wipedown",
                "slideleft", "slideright", "slideup", "slidedown", "smoothleft", "smoothright", "smoothup",
                "smoothdown", "circleopen", "circleclose", "circlecrop", "rectcrop", "zoomin", "pixelize",
@@ -171,6 +172,7 @@ def read_segment(plan, seg, i, base):
     for name, default, low, high in (("speed", 1, 0.1, 20), ("zoom", 1, 1, 8), ("x", 0.5, 0, 1),
                                      ("y", 0.5, 0, 1), ("volume_db", 0, -60, 20)):
         seg[name] = number(seg.get(name, default), f"{where}: {name}", low, high)
+    own_track = "track" in seg
     seg["file"], seg["track"], seg["kind"] = None, seg.get("track", 0), kinds[0]
     if kinds[0] == "source":
         seg["kind"], seg["file"] = "video", existing(base, seg["source"], where)
@@ -208,6 +210,16 @@ def read_segment(plan, seg, i, base):
                 raise Fehler(f"{where}: {clean.name} muss Ton haben und so lang sein wie das ganze Video, "
                              "sonst laeuft er versetzt.")
             seg["audio_file"], seg["track"] = clean, 0
+        elif seg["audio_file"] and info["audio_tracks"] > 1 and not own_track:
+            wish = seg.get("mix", plan.get("mix", True))
+            if isinstance(wish, dict):
+                only(wish, {"voice", "game", "game_db", "duck"}, f"{where}: mix")
+                number(wish.get("game_db", 0), f"{where}: mix.game_db", -40, 20)
+            mixed = mixdown(seg["file"], wish) if wish else None
+            if mixed:
+                seg["audio_file"] = mixed
+            else:
+                seg["track"] = roles(seg["file"])["use"]
     else:
         seg["start"], seg["speed"], seg["audio_file"] = 0.0, 1, None
         seg["end"] = seconds(seg.get("duration", 3))
