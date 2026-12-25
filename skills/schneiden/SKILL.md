@@ -52,7 +52,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `freistellen VIDEO --von 5 --bis 12` | schneidet echte Personen ohne Greenscreen aus, Ergebnis ist eine Ebene |
 | `ansicht PLAN` | Seite, auf der die Person den Schnitt ansieht und Stellen anmerkt |
 | `wache ORDNER` | neue Aufnahmen in einem Ordner von selbst vorbereiten, siehe Skill `automatik` |
-| `xml PLAN` | Schnitte an Premiere oder DaVinci Resolve übergeben |
+| `xml PLAN` | Schnitte an Premiere oder DaVinci Resolve übergeben, Mikrofon und Spiel auf eigenen Spuren |
 
 ## Nachschlagen
 

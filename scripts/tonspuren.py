@@ -3,9 +3,11 @@ import array
 import hashlib
 import math
 import operator
+import os
 import re
 import subprocess
 import sys
+import time
 
 from basis import RATE, Fehler, ffmpeg, load, probe, save, tool, workdir
 
@@ -153,5 +155,16 @@ def mixdown(video, wish=None):
         parts.append("[key]anullsink")
     parts.append("[m]apad[mm];[mm][bed]amix=inputs=2:normalize=0,alimiter=limit=0.95:level=0[out]")
     ffmpeg("-i", source, "-filter_complex", ";".join(parts), "-map", "[out]", "-t", f"{got['duration']:.3f}",
-           "-c:a", "flac", "-y", target)
+           "-c:a", "flac", "-f", "flac", "-y", target.with_suffix(".neu"))
+    os.replace(target.with_suffix(".neu"), target)  # erst ganz fertig, dann benutzen
+    for old in target.parent.glob("mischung-*"):
+        if old != target and time.time() - old.stat().st_mtime > 2 * 86400:
+            old.unlink()
     return target
+
+
+def mixed_tracks(video, wish=None):
+    """Die Spuren, die mixdown mischt, zuerst die Stimme."""
+    got, wish = roles(video), wish if isinstance(wish, dict) else {}
+    others = wish.get("game", got["others"])
+    return [wish.get("voice", got["mic"]), *([others] if isinstance(others, int) else others)]

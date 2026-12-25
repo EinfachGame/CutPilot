@@ -18,7 +18,7 @@ from basis import (HOME, OWN, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph
 from effekte import f, number, only
 from klang import effect_file
 from looks import expand
-from tonspuren import mixdown, roles
+from tonspuren import mixdown, mixed_tracks, roles
 from spuren import as_keys, clamp, spur, thin, through_camera, to_picture
 
 FORMATS = {"long": (1920, 1080), "short": (1080, 1920), "square": (1080, 1080), "portrait": (1080, 1350)}
@@ -217,7 +217,7 @@ def read_segment(plan, seg, i, base):
                 number(wish.get("game_db", 0), f"{where}: mix.game_db", -40, 20)
             mixed = mixdown(seg["file"], wish) if wish else None
             if mixed:
-                seg["audio_file"] = mixed
+                seg["audio_file"], seg["mixed"] = mixed, mixed_tracks(seg["file"], wish)
             else:
                 seg["track"] = roles(seg["file"])["use"]
     else:

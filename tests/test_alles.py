@@ -253,6 +253,10 @@ def two_tracks(box):
     (box / "obs.json").write_text(json.dumps({"format": "long", "resolution": [320, 180], "output": "obs-fertig.mp4",
                                               "segments": [{"source": "obs.mkv", "start": 0, "end": 20}]}), encoding="utf-8")
     bauen.build(box / "obs.json")
+    cli("xml", box / "obs.json")
+    xml = next(box.glob("obs*.xml")).read_text(encoding="utf-8")
+    if xml.count("<trackindex>") != 2 or not (0 < xml.index("<trackindex>3") < xml.index("<trackindex>2")):
+        return "In der XML-Datei fehlt eine Tonspur."
     # Oberhalb der Stimme gemessen bleibt nur das Spiel: Es muss waehrend der Stimme leiser sein
     ff("-i", box / "obs-fertig.mp4", "-af", "highpass=f=2500,highpass=f=2500", "-ar", "8000", box / "hoch.wav")
     db = levels(box / "hoch.wav", 0)

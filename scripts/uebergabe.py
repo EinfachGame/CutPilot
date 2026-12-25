@@ -11,7 +11,7 @@ def write_xml(plan, target):
     ntsc = "TRUE" if fps.denominator == 1001 else "FALSE"
     rate = f"<rate><timebase>{base}</timebase><ntsc>{ntsc}</ntsc></rate>"
     w, h = plan["resolution"]
-    ids, lost, video, audio = {}, [], [], []
+    ids, lost, video, audio = {}, [], [], {}
 
     def file_tag(path):
         if path in ids:
@@ -38,11 +38,13 @@ def write_xml(plan, target):
         after = plan["segments"][i]["overlap"] if i < len(plan["segments"]) else 0
         start, end = seg["first"], seg["first"] + seg["frames"] - after
         first = round(seg["start"] * float(fps))
-        for kind, out in (("video", video), ("audio", audio)):
-            if kind == "audio" and not seg["audio_file"]:
-                continue
-            track = (f"<sourcetrack><mediatype>audio</mediatype><trackindex>{seg['track'] + 1}</trackindex></sourcetrack>"
-                     if kind == "audio" else "")
+        # Getrennt aufgenommene Spuren bleiben getrennt, dann laesst sich drueben neu mischen
+        heard = (seg.get("mixed") or [seg["track"]]) if seg["audio_file"] else []
+        for n, k in enumerate([None, *heard]):
+            kind = "video" if k is None else "audio" if n == 1 else f"audio{n}"
+            out = video if k is None else audio.setdefault(n, [])
+            track = "" if k is None else (f"<sourcetrack><mediatype>audio</mediatype><trackindex>{k + 1}</trackindex>"
+                                          "</sourcetrack>")
             out.append(f'<clipitem id="{kind}-{i}"><name>{escape(seg["file"].name)}</name>'
                        f"<duration>{round(plan.info(seg['file'])['duration'] * float(fps))}</duration>{rate}"
                        f"<start>{start}</start><end>{end}</end><in>{first}</in><out>{first + end - start}</out>"
@@ -57,5 +59,5 @@ def write_xml(plan, target):
         f"<name>{escape(plan['output'].stem)}</name><duration>{plan['frames']}</duration>{rate}<media><video><format>"
         f"<samplecharacteristics>{rate}<width>{w}</width><height>{h}</height><pixelaspectratio>square</pixelaspectratio>"
         f"</samplecharacteristics></format><track>{''.join(video)}</track></video>"
-        f"<audio><track>{''.join(audio)}</track></audio></media></sequence></xmeml>\n", encoding="utf-8")
+        f"<audio>{''.join('<track>' + ''.join(audio[n]) + '</track>' for n in sorted(audio))}</audio></media></sequence></xmeml>\n", encoding="utf-8")
     return lost
