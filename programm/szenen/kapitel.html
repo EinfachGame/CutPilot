@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Kapitelkarte</title>
+<script type="application/json" id="vorlage">{"reihe": 2, "name": "Kapitelkarte", "fuer": "Neuer Abschnitt im Langvideo", "dauer": 3, "felder": {"nummer": {"name": "Nummer", "art": "text", "wert": "2"}, "titel": {"name": "Titel", "art": "text", "wert": "Der Bossraum"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund)}#n{position:absolute;right:-3vmin;bottom:-14vmin;font:900 108vmin/.8 Unbounded;letter-spacing:-.09em;color:color-mix(in oklab,var(--farbe2),var(--grund) 35%)}
+.hoch #n{right:0;left:0;text-align:center;bottom:2vh;font-size:92vmin}
+.box{position:absolute;left:7%;right:22%;top:12%;bottom:12%;display:flex;align-items:center}.hoch .box{right:7%;bottom:48%}
+h1{font:750 13vmin/1.05 Unbounded;letter-spacing:-.04em}#s{position:absolute;left:0;top:0;bottom:0;width:2.2vmin;background:var(--farbe)}</style></head>
+<body><div id="n" data-deko></div><div id="s"></div><div class="box"><h1 id="h"></h1></div>
+<script>
+const D = S.daten;
+document.getElementById("n").textContent = D.nummer; const h = document.getElementById("h"); h.textContent = D.titel; S.passend(h, 17);
+S.worte(h, { art: "hoch", ab: .3, abstand: .09, dauer: .6 });
+S.bild(t => { document.getElementById("n").style.transform = `translateY(${S.weg(t, 0, .8, 110, 0)}%) translateX(${-t * 1.2}vmin)`; const s = document.getElementById("s").style; s.transformOrigin = t > S.dauer - .5 ? "0 0" : "0 100%"; s.width = t > S.dauer - .4 ? `${S.weg(t, S.dauer - .4, .38, 2.2, S.breite / Math.min(S.breite, S.hoehe) * 101, "beides")}vmin` : "2.2vmin"; s.zIndex = 9; s.transform = `scaleY(${S.weg(t, .1, .6)})`; });
+S.ton("whoosh", .0, -12); S.ton("boom", .35, -14);
+</script></body></html>

@@ -35,6 +35,10 @@ from hoeren import get_model, hearing_test, listen, listen_brief, script_book  #
 from klang import NAMES, effect_file  # noqa: E402
 from kritik import critique  # noqa: E402
 from looks import SIZES, convert, get_look, look_files  # noqa: E402
+from musik import cmd_musik  # noqa: E402
+from szene import cmd_szene  # noqa: E402
+from elevenlabs import cmd_elevenlabs  # noqa: E402
+from schluessel import get_key  # noqa: E402
 from modell import IN, MOVES, OUT, make  # noqa: E402
 from takt import grid, montage  # noqa: E402
 from timing import SPEED, rhythm, slack, tune  # noqa: E402
@@ -283,9 +287,9 @@ json.dump({"language": info.language, "words": words},
 
 def api_transcribe(audio, lang):
     """ElevenLabs Speech to Text mit Wortzeiten. Schluessel nur aus der Umgebung."""
-    key = os.environ.get("ELEVENLABS_API_KEY")
+    key = get_key("elevenlabs")
     if not key:
-        raise Fehler("ELEVENLABS_API_KEY ist nicht gesetzt. Schluessel nie in den Chat schreiben.")
+        raise Fehler("ElevenLabs ist nicht verbunden. Schlüssel im Programm unter Einstellungen eintragen oder ELEVENLABS_API_KEY setzen, nie in den Chat schreiben.")
     fields = {"model_id": "scribe_v2", "timestamps_granularity": "word"}
     if lang:
         fields["language_code"] = lang
@@ -315,7 +319,7 @@ def words_from_json(data):
                 out.append({"w": text.strip(), "s": round(float(s), 3), "e": round(float(e), 3)})
         if out:
             return {"language": data.get("language_code", data.get("language", "?")), "words": out}
-    raise Fehler("In dieser Datei sind keine Woerter mit Zeiten.")
+    raise Fehler("In dieser Datei sind keine Wörter mit Zeiten.")
 
 
 def words_from_subtitles(text):
@@ -416,7 +420,7 @@ def cmd_text(a):
         data = (words_from_json(load(path)) if path.suffix.lower() == ".json" else
                 words_from_subtitles(path.read_text(encoding="utf-8-sig")))
         if data["words"][-1]["e"] > info["duration"] + 2:
-            raise Fehler("Dieser Text ist laenger als das Video und gehoert wohl nicht dazu.")
+            raise Fehler("Dieser Text ist länger als das Video und gehört wohl nicht dazu.")
         save(target, data)
     elif a.elevenlabs and (a.neu or not target.is_file()):
         with tempfile.TemporaryDirectory() as tmp:
@@ -865,11 +869,11 @@ def cmd_montage(a):
     else:
         path = workdir(source) / "momente.json"
         if not path.is_file():
-            raise Fehler("Bitte --zeiten angeben oder vorher momente ausfuehren.")
+            raise Fehler("Bitte --zeiten angeben oder vorher momente ausführen.")
         # die Einblendung kommt kurz nach dem Geschehen
         moments = [max(0, e["t"] - 1) for e in load(path)["events"]]
     if not moments:
-        raise Fehler("Es gibt keine Momente fuer die Montage.")
+        raise Fehler("Es gibt keine Momente für die Montage.")
     found = grid(*onsets(music))
     start = seconds(a.start)
     parts = montage(found, moments, seconds(a.laenge), a.schlaege, start, 0.4)
@@ -957,6 +961,25 @@ def cmd_sync(a):
 
 
 # ---------------------------------------------------------------- Start
+
+def cmd_vorlagen(a):
+    """Ohne Angabe die Namen, mit Gruppe und Name das fertige Stueck fuer den Plan."""
+    every = load(Path(__file__).resolve().parent.parent / "programm" / "vorlagen.json")
+    flat = {}
+    for group, items in every.items():
+        rows = [x for i in items for x in (i["eintraege"] if isinstance(i, dict) and "eintraege" in i else [i])]
+        flat[group] = {(x if isinstance(x, str) else x[1] if isinstance(x, list) else x["name"]): (x[0] if isinstance(x, list) else x) for x in rows}
+    flat.pop("klangideen")
+    if not a.gruppe:
+        return show({k: list(v) for k, v in flat.items()})
+    if a.gruppe not in flat:
+        raise Fehler(f"Diese Gruppe gibt es nicht. Möglich: {', '.join(flat)}")
+    if not a.name:
+        return show(flat[a.gruppe])
+    if a.name not in flat[a.gruppe]:
+        raise Fehler(f"{a.name!r} gibt es nicht. Möglich: {', '.join(flat[a.gruppe])}")
+    show(flat[a.gruppe][a.name])
+
 
 def main():
     for stream in (sys.stdout, sys.stderr):
@@ -1093,6 +1116,34 @@ def main():
     s.add_argument("--bild-nur", action="store_true", help="ein Bild (.png) statt Film")
     s.add_argument("--ziel")
     s.add_argument("--ersetzen", action="store_true")
+    s = add("szene", cmd_szene, "Animierte Szene als Video, aus einer Vorlage oder eigener .html", False)
+    s.add_argument("was", help="liste, vorlage:NAME oder eine .html-Datei")
+    s.add_argument("--daten", help="Inhalt der Vorlage als JSON oder JSON-Datei")
+    s.add_argument("--dauer", type=float)
+    s.add_argument("--format", default="long", choices=sorted(SIZES))
+    s.add_argument("--groesse", help="eigene Groesse, z. B. 1280x720")
+    s.add_argument("--fps", type=int, default=30, choices=(24, 25, 30, 50, 60))
+    s.add_argument("--durchsichtig", action="store_true", help="durchsichtiger Hintergrund (.mov) zum Drueberlegen")
+    s.add_argument("--bilder", nargs="?", const="", help="nur Einzelbilder zum Pruefen, z. B. 0.5,2,4")
+    s.add_argument("--ohne-ton", action="store_true")
+    s.add_argument("--ziel")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("musik", cmd_musik, "Eigene Hintergrundmusik ohne Kosten", False)
+    s.add_argument("art", help="liste oder eine Art daraus")
+    s.add_argument("--dauer", type=float, default=30)
+    s.add_argument("--bpm", type=float)
+    s.add_argument("--ziel")
+    s.add_argument("--ersetzen", action="store_true")
+    s = add("vorlagen", cmd_vorlagen, "Fertige Filter, Effekte, Fahrten, Tempo-Kurven, Texte und Untertitel", False)
+    s.add_argument("gruppe", nargs="?", help="filter, effekte, bewegung, tempo, uebergaenge, texte, untertitel")
+    s.add_argument("name", nargs="?")
+    s = add("elevenlabs", cmd_elevenlabs, "Sounds, Musik und Stimmen mit dem eigenen ElevenLabs-Schluessel, kostet Credits", False)
+    s.add_argument("was", choices=("stand", "stimmen", "sound", "musik", "stimme"))
+    s.add_argument("text", nargs="?")
+    s.add_argument("--dauer", type=float)
+    s.add_argument("--schleife", action="store_true")
+    s.add_argument("--stimme", help="Kennung aus stimmen")
+    s.add_argument("--ja", action="store_true", help="die Person hat den Kosten zugestimmt")
     s = add("xml", cmd_xml, "Schnitt fuer Premiere oder DaVinci Resolve", False)
     s.add_argument("plan")
     s.add_argument("--ersetzen", action="store_true")

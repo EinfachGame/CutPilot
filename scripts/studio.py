@@ -17,15 +17,23 @@ import tempfile
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.parse
+import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import bauen
 import bearbeiten
+import effekte as fx
+import elevenlabs as eleven
 from basis import HOME, Fehler, clock, ffmpeg, load, probe, run, save, tool
 from klang import NAMES, effect_file
+from musik import STYLES
+from schluessel import change_settings, get_key, has_key, set_key, settings
+from szene import browsers, templates
 from tonspuren import levels, roles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -291,6 +299,21 @@ class Project:
         self.touch()
 
 
+SHOWN = {}
+
+
+def scene_of(path):
+    """Mit welchen Angaben diese Szene gebaut wurde, damit man sie aendern kann."""
+    note = Path(str(path) + ".szene.json")
+    try:
+        mark = note.stat().st_mtime_ns
+        if SHOWN.get(str(note), (0,))[0] != mark:
+            SHOWN[str(note)] = (mark, load(note))
+        return SHOWN[str(note)][1]
+    except (OSError, Fehler):
+        return None
+
+
 def describe(plan, raw):
     """Alles, was das Fenster zum Zeichnen braucht."""
     def media(path):
@@ -303,7 +326,7 @@ def describe(plan, raw):
         own = raw["segments"][i] if i < len(raw["segments"]) else None
         segs.append({**keep, "media": media(s["file"]) if s["kind"] != "background" else None, "raw": own, "freeze": "freeze" in s,
                      "reverse": bool(s.get("reverse")), "volume": s.get("volume_db", 0) if s["audio_file"] else None,
-                     "transition": s.get("transition"), "hud": s.get("hud") or [],
+                     "transition": s.get("transition"), "scene": scene_of(s["file"]) if s["kind"] == "video" else None, "hud": s.get("hud") or [],
                      "limit": plan.info(s["file"])["duration"] if s["kind"] == "video" else None})
     layers = {}
     for kind in bearbeiten.LAYERS:
@@ -313,7 +336,7 @@ def describe(plan, raw):
             item = {k: v for k, v in o.items() if k not in ("sound_chain", "keys")}
             if "file" in item:
                 item["media"] = media(item["file"])
-                item["name"] = Path(str(item["file"])).name
+                item["name"], item["scene"] = Path(str(item["file"])).name, scene_of(item["file"])
                 item["sfx"] = str(mine[i].get("file", "")) if i < len(mine) and str(mine[i].get("file", "")).startswith("sfx:") else None
                 item["limit"] = quick_probe(item["file"])["duration"]
             item["keys"] = o.get("keys")
@@ -331,9 +354,11 @@ def describe(plan, raw):
         "plan": {k: v for k, v in raw.items() if k not in ("segments", *bearbeiten.LAYERS)}}, default=str))
 
 
-def new_project(paths, form, name, wish):
+def new_project(paths, form, name, wish, idea=False):
     files = [Path(p).resolve() for p in paths]
-    if not files:
+    if idea and not wish.strip():
+        raise Fehler("Schreib zuerst, worum es in dem Video gehen soll.")
+    if not files and not idea:
         raise Fehler("Bitte zuerst ein Video hineinziehen.")
     for f in files:
         if not f.is_file():
@@ -342,7 +367,7 @@ def new_project(paths, form, name, wish):
             raise Fehler(f"{f.name} ist kein Video. Musik und 3D-Modelle kannst du gleich im Projekt dazulegen.")
     if form not in FORMATS:
         raise Fehler("Dieses Format gibt es nicht.")
-    name = (name or files[0].stem).strip()[:60] or "Projekt"
+    name = (name or (files[0].stem if files else " ".join(wish.split()[:5]))).strip()[:60] or "Projekt"
     slug = re.sub(r"[^\w-]+", "-", name).strip("-")[:40] or "projekt"
     box = STORE / f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}"
     box.mkdir(parents=True)
@@ -355,6 +380,8 @@ def new_project(paths, form, name, wish):
             raise Fehler(f"{f.name} hat kein Bild.")
         else:
             segments.append({"source": str(f), "start": 0, "end": round(info["video_duration"] - 0.02, 3)})
+    if not segments:
+        segments.append({"background": "#130a2e", "duration": 3, "note": "Platzhalter, wird durch die Szenen ersetzt"})
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "-", name)
     out = films_folder() / f"{safe}.mp4"
     n = 2
@@ -374,6 +401,8 @@ ORDERS = """Du bist der Cutter im Programm Cut Pilot. Links sieht die Person Vor
 - Das Werkzeug heisst hier `cutpilot`, zum Beispiel `cutpilot analyse "C:/Videos/a.mp4"`. Wo Anleitungen `python3 .../schnitt.py` schreiben, nimm `cutpilot`. Rufe es allein auf, ohne `cd`, Pipes oder Verkettung.
 - Vor deinem ersten Schnitt in diesem Projekt mit Read lesen: `{root}/skills/schneiden/SKILL.md` und `{root}/referenz/plan.md`, bei Effekten, Texten und Ton `{root}/referenz/effekte.md`. Dazu passend `{root}/skills/shorts/SKILL.md`, `langvideo`, `montage`, `modelle-3d` oder `thumbnail`. `${{CLAUDE_PLUGIN_ROOT}}` ist `{root}`.
 - Abweichend von diesen Anleitungen: nicht `ansicht` ausfuehren und kein fertiges Video bauen, dafuer hat die Person den Knopf Exportieren. Eine Vorschau (`cutpilot schneiden plan.json --vorschau`) nur, wenn du Bilder pruefen musst. `timing` immer mit `--ersetzen`. Neue Dateien (3D, Ton) in den Unterordner `material` legen.
+- Fertige Filter, Effekte, Fahrten, Texte: `cutpilot vorlagen`. Eigene animierte Szenen, Titel, Schaubilder oder ein ganzes Video ohne Aufnahme: vorher `{root}/skills/videos-erzeugen/SKILL.md` lesen. Szenen und Musik in `material` speichern.
+- ElevenLabs kostet Guthaben der Person: erst fragen, was genau erzeugt werden soll, und nur nach einem Ja `cutpilot elevenlabs ... --ja`.
 - Bleibe bei dem, was die Person will. Klickt sie etwas an, meint "das" genau dieses Element. Aendere dann nur das.
 - Pruefe nach groesseren Aenderungen mit `cutpilot kritik plan.json` und behebe Schnitte mitten im Wort.
 - Fehlt ein Baustein (Spracherkennung, Bild, Ton, 3D), sag, dass er im Programm unter Einstellungen installiert werden kann. Installiere nichts selbst.
@@ -383,7 +412,8 @@ DOING = {"analyse": "schaut sich die Aufnahme an", "text": "versteht das Gesproc
          "standbild": "sieht sich ein Bild genau an", "regie": "sammelt alles auf einer Zeitachse", "facecam": "sucht die Facecam", "momente": "sucht Spielmomente",
          "anzeige": "liest Zahlen im Spiel", "rohschnitt": "schneidet Pausen heraus", "timing": "stellt das Timing ein", "modell": "baut etwas in 3D",
          "kritik": "prüft den Schnitt", "schneiden": "baut eine Vorschau", "szenen": "sucht Szenenwechsel", "montage": "schneidet auf den Takt",
-         "takt": "sucht den Takt", "verfolgen": "verfolgt ein Objekt", "doppelt": "sucht Versprecher", "hoertest": "hört das Ergebnis ab"}
+         "takt": "sucht den Takt", "verfolgen": "verfolgt ein Objekt", "doppelt": "sucht Versprecher", "hoertest": "hört das Ergebnis ab",
+         "szene": "baut eine Szene", "musik": "macht Musik", "vorlagen": "sucht Effekte aus", "elevenlabs": "macht Ton mit ElevenLabs"}
 
 
 def find_claude():
@@ -450,7 +480,8 @@ def ask_claude(project, text, picked, head, model):
     prompt = describe_pick(project, picked, head) + text
     if first:
         files = "\n".join(project.meta["files"])
-        prompt = f"[Neues Projekt, Format {project.raw()['format']}. Aufnahmen:\n{files}\nDer Plan enthaelt sie bisher ungeschnitten.]\n{prompt}"
+        prompt = f"[Neues Video ohne Aufnahme, Format {project.raw()['format']}. Du erzeugst es komplett selbst. Der Plan enthaelt nur einen Platzhalter, den du ersetzt.]\n{prompt}" if not files else \
+            f"[Neues Projekt, Format {project.raw()['format']}. Aufnahmen:\n{files}\nDer Plan enthaelt sie bisher ungeschnitten.]\n{prompt}"
     threading.Thread(target=run_claude, args=(project, path, prompt, model), daemon=True).start()
 
 
@@ -463,6 +494,8 @@ def claude_command(path, project, model):
            "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(cutpilot *),PowerShell(cutpilot *)",
            "--tools", "Read,Edit,Write,Glob,Grep,Bash" + (",PowerShell" if os.name == "nt" else ""),  # mehr braucht er hier nicht
            "--append-system-prompt-file", str(orders)]
+    if settings()["claude"] == "api":
+        cmd += ["--max-budget-usd", str(settings()["limit"])]
     if model in ("opus", "sonnet", "haiku"):
         cmd += ["--model", model]
     if project.meta.get("session"):
@@ -474,8 +507,14 @@ def run_claude(project, path, prompt, model, again=False):
     state = project.claude
     env = {**os.environ, "PATH": str(WEB / "bin") + os.pathsep + os.environ.get("PATH", ""), "CUTPILOT_PYTHON": sys.executable.replace("pythonw", "python"),
            "CUTPILOT_ROOT": str(ROOT), "BASH_DEFAULT_TIMEOUT_MS": "1800000", "BASH_MAX_TIMEOUT_MS": "7200000", "PYTHONIOENCODING": "utf-8"}
-    # Ein API-Schluessel in der Umgebung wuerde statt des Claude-Kontos bezahlt
-    env.pop("ANTHROPIC_API_KEY", None)
+    # Genau die gewaehlte Verbindung: Ein Schluessel in der Umgebung wuerde sonst statt des Claude-Kontos bezahlt
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ELEVENLABS_API_KEY"):
+        env.pop(name, None)
+    env["CUTPILOT_IM_PROGRAMM"] = "1"
+    paid, cost = settings()["claude"] == "api", None
+    if paid:
+        env["ANTHROPIC_API_KEY"] = get_key("claude") or ""
+        env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
     answer, failed, session = None, None, None
     group = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
     try:
@@ -506,7 +545,8 @@ def run_claude(project, path, prompt, model, again=False):
                     project.now = "wartet kurz auf die Verbindung"
                 elif kind == "result":
                     answer = (e.get("result") or "").strip() or answer
-                    failed = answer if e.get("is_error") else None
+                    failed = (answer or e.get("subtype") or "Fehler") if e.get("is_error") or str(e.get("subtype", "")).startswith("error") else None
+                    cost = e.get("total_cost_usd")
             p.wait()
         code = p.returncode
     except OSError as e:
@@ -526,13 +566,26 @@ def run_claude(project, path, prompt, model, again=False):
     elif failed or code and not answer:
         project.say("fehler", explain(failed or note or "Claude hat ohne Antwort aufgehört."))
     else:
-        project.say("claude", answer or "Fertig.")
+        more = {}
+        if paid and isinstance(cost, (int, float)):
+            # Bei fortgesetzten Gespraechen zaehlt Claude Code die Summe weiter
+            before = project.meta.get("cost", 0) if session == project.meta.get("cost_session") else 0
+            more["cost"] = round(cost - before if cost >= before else cost, 4)
+            project.meta.update(cost=cost, cost_session=session)
+            save(project.box / "projekt.json", project.meta)
+        project.say("claude", answer or "Fertig.", **more)
         if project.problem:
             project.say("fehler", f"Im Schnittplan stimmt etwas nicht: {project.problem}", fix=True)
 
 
 def explain(text):
     low = text.lower()
+    if "max_budget" in low or "maximum budget" in low:
+        return "Der Auftrag hat dein Kostenlimit erreicht und wurde angehalten. Das Limit steht in den Einstellungen."
+    if settings()["claude"] == "api" and ("api key" in low or "authentic" in low or "/login" in low):
+        return "Der API-Schlüssel wird nicht angenommen. Trag ihn in den Einstellungen neu ein."
+    if "credit balance" in low:
+        return "Auf deinem API-Konto ist kein Guthaben mehr. Aufladen kannst du auf platform.claude.com, oder du stellst in den Einstellungen auf dein Claude-Abo um."
     if "/login" in low or "not logged in" in low or "authenticat" in low or "invalid api key" in low:
         return "Claude Code ist nicht angemeldet. Klick oben auf Einstellungen und dort auf Anmelden."
     if "unknown option" in low or "unknown argument" in low:
@@ -569,7 +622,7 @@ def stop_claude(project):
 def start_job(owner, title, args, done):
     """Startet das Schnittwerkzeug im Hintergrund und merkt sich den Fortschritt."""
     if owner.job and owner.job["running"]:
-        raise Fehler(f"{owner.job['title']} laeuft noch.")
+        raise Fehler(f"{owner.job['title']} läuft noch.")
     job = owner.job = {"title": title, "running": True, "part": 0.0, "note": "", "error": None, "result": None, "p": None, "stop": False}
 
     def work():
@@ -587,7 +640,7 @@ def start_job(owner, title, args, done):
                         m = re.match(r"(\d+) von (\d+): ", line)
                         if m:
                             job["part"] = int(m[1]) / int(m[2]) * 0.85
-                            job["note"] = f"Clip {m[1]} von {m[2]}"
+                            job["note"] = f"{round(100 * int(m[1]) / int(m[2]))} %" if line.endswith("Szene") else f"Clip {m[1]} von {m[2]}"
                         elif "aufgelegt" in line:
                             job["part"], job["note"] = 0.88, "Texte und Ebenen"
                 side = threading.Thread(target=watch, daemon=True)
@@ -655,6 +708,173 @@ def make_model(project, what, options, at):
         return {"added": str(target)}
 
     start_job(project, "3D wird gebaut", args, done)
+
+
+def make_scene(project, name, data, long, at, after, replace=None):
+    """Fertige Szene mit den Angaben der Person bauen und in die Timeline legen."""
+    about = next((t for t in templates() if t["id"] == name), None)
+    if not about:
+        raise Fehler("Diese Szene gibt es nicht.")
+    clean = {}
+    for key, field in about["felder"].items():
+        value = (data or {}).get(key, field["wert"])
+        if field["art"] == "liste":
+            value = [str(x)[:120] for x in value if str(x).strip()][:10] if isinstance(value, list) else field["wert"]
+            if not value:
+                raise Fehler(f"{field['name']}: Bitte mindestens eine Zeile eintragen.")
+        elif field["art"] == "zahl":
+            value = max(field["min"], min(field["max"], float(value)))
+        elif field["art"] == "farbe":
+            value = value if re.fullmatch(r"#[0-9a-fA-F]{6}", str(value)) else field["wert"]
+        elif field["art"] == "wahl":
+            value = value if value in [w[0] for w in field["wahl"]] else field["wert"]
+        else:
+            value = str(value)[:300]
+        clean[key] = value
+    long = max(1.0, min(60.0, float(long or about["dauer"])))
+    clear, folder, n = bool(about.get("durchsichtig")), project.box / "material", 1
+    folder.mkdir(exist_ok=True)
+    while (folder / f"szene-{name}-{n}{'.mov' if clear else '.mp4'}").exists():
+        n += 1
+    target = folder / f"szene-{name}-{n}{'.mov' if clear else '.mp4'}"
+    save(folder / f"szene-{name}-{n}.json", clean)
+    w, h = project.view["size"]
+    if name == "teilchen":  # weiche Teilchen brauchen nicht die volle Groesse
+        w, h = w // 4 * 2, h // 4 * 2
+    rate = 30 if clear else min((24, 25, 30, 50, 60), key=lambda f: abs(f - project.view["fps"]))
+    args = ["szene", f"vorlage:{name}", "--daten", folder / f"szene-{name}-{n}.json", "--dauer", long, "--groesse", f"{w // 2 * 2}x{h // 2 * 2}", "--fps", rate, "--ziel", target]
+
+    def done(got):
+        long = got["seconds"]
+        save(str(target) + ".szene.json", {"vorlage": name, "daten": clean, "dauer": long})
+        if replace:
+            kind, i = replace
+            values = {"file": str(target), "duration": long} if kind == "overlays" else {"source": str(target), "start": 0, "end": round(long - 0.02, 3)}
+            project.edit({"op": "set", "kind": kind, "n": i, "values": values})
+        elif clear:
+            project.edit({"op": "insert", "kind": "overlays", "at": at, "value": {"file": str(target), "duration": long, "fill": True, **({"volume_db": 0} if got["sound"] else {})}})
+        else:
+            blank = project.raw()["segments"]
+            project.edit({"op": "insert", "kind": "segments", "after": after, "value": {"source": str(target), "start": 0, "end": round(long - 0.02, 3)}})
+            if len(blank) == 1 and str(blank[0].get("note", "")).startswith("Platzhalter"):
+                project.edit({"op": "delete", "items": [["segments", 0 if after is not None else 1]]})
+        return {"added": str(target)}
+
+    start_job(project, "Szene wird gebaut", args, done)
+
+
+def make_tune(project, name):
+    folder, n = project.box / "material", 1
+    folder.mkdir(exist_ok=True)
+    while (folder / f"musik-{name}-{n}.m4a").exists():
+        n += 1
+    target = folder / f"musik-{name}-{n}.m4a"
+    long = max(8, min(600, round(project.view["duration"] + 1)))
+
+    def done(_):
+        project.edit({"op": "insert", "kind": "music", "value": {"file": str(target), "volume_db": -20}})
+        return {"added": str(target)}
+    start_job(project, "Musik wird gebaut", ["musik", name, "--dauer", long, "--ziel", target], done)
+
+
+TILES = {}
+
+
+def tiles(project, n, t):
+    """Jeden Filter, Effekt und Uebergang am eigenen Bild zeigen, sechs Bilder nebeneinander."""
+    seg = project.view["segments"][n]
+    item = APP.media.items.get(seg["media"] or "")
+    if not item or not item["ready"]:
+        raise Fehler("Die Vorschau ist noch nicht fertig.")
+    source = APP.media.folder(item) / item["file"]
+    spot = 0 if seg["kind"] != "video" else max(0, min(seg["start"] + t * seg["speed"], (item.get("duration") or 1) - 0.7))
+    mark = hashlib.sha256(f"{item['id']}|{round(spot * 2)}|{(WEB / 'vorlagen.json').stat().st_mtime_ns}".encode()).hexdigest()[:16]
+    box = MEDIA / "kacheln" / mark
+    presets = load(WEB / "vorlagen.json")
+    looks = [("f", i, x["effects"]) for i, x in enumerate(presets["filter"])]
+    looks += [("e", i, x["effects"]) for i, x in enumerate(y for g in presets["effekte"] for y in g["eintraege"])]
+    ways = [("u", i, x[0]) for i, x in enumerate(y for g in presets["uebergaenge"] for y in g["eintraege"])]
+    if mark not in TILES:
+        TILES[mark] = threading.Lock()
+    with TILES[mark]:
+        if not (box / "fertig").is_file():
+            for old in sorted((MEDIA / "kacheln").glob("*"), key=lambda p: p.stat().st_mtime)[:-12]:
+                shutil.rmtree(old, ignore_errors=True)
+            box.mkdir(parents=True, exist_ok=True)
+            w, h = 176, 120
+            fit = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=12,format=yuv420p"
+            first = ["-loop", "1", "-t", "1"] if seg["kind"] == "image" else ["-ss", f"{spot:.3f}", "-t", "0.7"]
+            ffmpeg("-y", *first, "-i", source, "-an", "-vf", f"{fit},tpad=stop_mode=clone:stop_duration=1", "-frames:v", "6", "-c:v", "ffv1", box / "klein.mkv")
+
+            def one(job):
+                kind, i, what = job
+                target = box / f"{kind}{i}.jpg"
+                try:
+                    if kind == "u":
+                        ffmpeg("-y", "-threads", "1", "-i", box / "klein.mkv", "-filter_complex",
+                               f"[0:v]split[a][b];[b]hue=h=150:s=1.3,eq=brightness=0.08[c];[a][c]xfade=transition={what}:duration=0.5:offset=0,tile=6x1", "-frames:v", "1", "-q:v", "5", target)
+                    else:
+                        chain = fx.effect_chain(fx.check_effects([dict(e) for e in what], 0.5, "Kachel"), w, h, "k")
+                        ffmpeg("-y", "-threads", "1", "-i", box / "klein.mkv", "-filter_complex", f"[0:v]{chain or 'null'},format=yuv420p,tile=6x1", "-frames:v", "1", "-q:v", "5", target)
+                except Fehler:
+                    pass  # dann bleibt nur diese Kachel leer
+            with ThreadPoolExecutor(max(2, min(8, os.cpu_count() or 2))) as team:
+                list(team.map(one, looks + ways))
+            (box / "fertig").write_text("")
+    return {"id": mark}
+
+
+PAY = threading.Lock()
+
+
+def cmd_eleven(d):
+    """ElevenLabs aus dem Fenster. Nur ein Klick der Person loest hier etwas aus, das Credits kostet."""
+    what = d.get("what")
+
+    def ready(item):
+        path = str(eleven.SHELF / item["file"])
+        return {**item, "path": path, "media": APP.media.add(path)["id"]}
+    if what == "shelf":
+        return {"items": [ready(x) for x in eleven.shelf()[:200]], "connected": has_key("elevenlabs")}
+    if what == "account":
+        return eleven.account()
+    if what == "voices":
+        return {"voices": eleven.voices()}
+    if what not in ("sound", "music", "speech"):
+        raise Fehler("Das gibt es nicht.")
+    if not PAY.acquire(blocking=False):
+        raise Fehler("ElevenLabs erzeugt gerade schon etwas. Kurz warten, sonst kostet es doppelt.")
+    try:
+        got = eleven.sound(d.get("text"), d.get("seconds"), d.get("loop")) if what == "sound" else \
+            eleven.music(d.get("text"), d.get("seconds") or 30) if what == "music" else eleven.speech(d.get("text"), d.get("voice"))
+        return {"item": ready(got)}
+    finally:
+        PAY.release()
+
+
+def cmd_key(d):
+    """Schluessel pruefen und nur auf diesem Rechner ablegen."""
+    kind, value = d.get("kind"), str(d.get("value") or "").strip()
+    if value and kind == "elevenlabs":
+        eleven.account(value)
+    if value and kind == "claude":
+        ask = urllib.request.Request(os.environ.get("CUTPILOT_CLAUDE_URL", "https://api.anthropic.com") + "/v1/models", headers={"x-api-key": value, "anthropic-version": "2023-06-01"})
+        try:
+            with urllib.request.urlopen(ask, timeout=30) as answer:
+                answer.read()
+        except urllib.error.HTTPError as e:
+            raise Fehler("Claude nimmt diesen Schlüssel nicht an." if e.code in (401, 403) else f"Claude antwortet mit Fehler {e.code}.") from None
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise Fehler("Der Schlüssel ließ sich nicht prüfen. Besteht eine Internetverbindung?") from None
+    set_key(kind, value)
+    if kind == "claude":
+        change_settings(claude="api" if value else "abo")
+
+
+def cmd_settings(d):
+    if d.get("claude") == "api" and not has_key("claude"):
+        raise Fehler("Trag zuerst deinen API-Schlüssel ein.")
+    change_settings(**{k: d[k] for k in ("claude", "limit", "claude_elevenlabs") if k in d})
 
 
 PARTS = {"sprache": "Sprache verstehen", "bild": "Facecam und Spielmomente erkennen", "ton": "Lacher und Knalle hören", "modelle": "3D zeichnen"}
@@ -750,9 +970,9 @@ class App:
         for f in sorted(STORE.glob("*/projekt.json"), reverse=True)[:60]:
             try:
                 meta = load(f)
-                first = meta["files"][0]
+                first = (meta["files"] or [next((s["source"] for s in load(f.parent / "plan.json").get("segments", []) if "source" in s), "")])[0]
                 out.append({"id": f.parent.name, "name": meta["name"], "made": meta["made"], "format": load(f.parent / "plan.json").get("format"),
-                            "media": self.media.add(first)["id"] if Path(first).is_file() else None, "missing": not Path(first).is_file()})
+                            "media": self.media.add(first)["id"] if Path(first).is_file() else None, "missing": bool(first) and not Path(first).is_file()})
             except (Fehler, KeyError, IndexError):
                 continue
         return out
@@ -800,7 +1020,7 @@ class Handler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(url.query)
         APP.last = time.time()
         try:
-            if url.path in ("/app.css", "/app.js", "/zeichen.svg", "/schrift/unbounded.woff2", "/schrift/figtree.woff2"):
+            if url.path in ("/app.css", "/app.js", "/zeichen.svg", "/schrift/unbounded.woff2", "/schrift/figtree.woff2", "/vorlagen.json") or re.fullmatch(r"/szenen/bild/[a-z]+\.jpg", url.path):
                 return self.page(WEB / url.path[1:])
             if not self.allowed(query):
                 return self.answer({"error": "Kein Zugriff. Bitte Cut Pilot neu starten."}, 403)
@@ -813,6 +1033,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.answer({"error": "noch nicht fertig"}, 404)
                 name = {"file": item.get("file"), "strip": "streifen.jpg" if item.get("strip") else None}.get(part)
                 return self.stream(APP.media.folder(item) / name) if name else self.answer({"error": "nicht da"}, 404)
+            if url.path == "/tile":
+                m, box = re.fullmatch(r"[feu]\d{1,3}", (query.get("n") or [""])[0]), (query.get("id") or [""])[0]
+                path = MEDIA / "kacheln" / box / f"{m[0]}.jpg" if m and re.fullmatch(r"[0-9a-f]{16}", box) else None
+                return self.stream(path) if path and path.is_file() else self.answer({"error": "nicht da"}, 404)
             if url.path == "/result":
                 path = APP.shown.get((query.get("id") or [""])[0])
                 return self.stream(Path(path)) if path else self.answer({"error": "nicht da"}, 404)
@@ -826,7 +1050,7 @@ class Handler(BaseHTTPRequestHandler):
         body = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                                          ".svg": "image/svg+xml", ".woff2": "font/woff2"}[path.suffix])
+                                          ".svg": "image/svg+xml", ".json": "application/json; charset=utf-8", ".jpg": "image/jpeg", ".woff2": "font/woff2"}[path.suffix])
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -952,7 +1176,7 @@ def job_view(owner):
 
 
 def cmd_create(d):
-    name = new_project(d.get("files") or [], d.get("format", "long"), d.get("name"), d.get("wish") or "")
+    name = new_project(d.get("files") or [], d.get("format", "long"), d.get("name"), d.get("wish") or "", bool(d.get("idea")))
     p = APP.project(name)
     if (d.get("wish") or "").strip():
         try:
@@ -1020,7 +1244,8 @@ def cmd_effect(d):
 
 
 CALLS = {
-    "home": lambda d: {"projects": APP.list(), "claude": APP.claude, "parts": APP.parts, "names": PARTS, "job": job_view(APP), "sounds": NAMES,
+    "home": lambda d: {"projects": APP.list(), "claude": APP.claude and {**APP.claude, "mode": settings()["claude"], "key": has_key("claude"), "limit": settings()["limit"]},
+                       "eleven": {"key": has_key("elevenlabs"), "claude": settings()["claude_elevenlabs"]}, "scenes": templates(), "tunes": {k: v["fuer"] for k, v in STYLES.items()}, "parts": APP.parts, "names": PARTS, "job": job_view(APP), "sounds": NAMES,
                        "media": {i: {k: v for k, v in m.items() if k not in ("path", "waves")} for i, m in APP.media.items.items()}},
     "look": lambda d: APP.look_around(), "login": lambda d: login(), "setup": cmd_setup,
     "pick": lambda d: {"paths": pick_files()}, "find": lambda d: {"path": find_file(str(d.get("name")), d.get("size"))},
@@ -1029,7 +1254,9 @@ CALLS = {
     "chat": cmd_chat, "stop": lambda d: stop_claude(APP.project(d["project"])), "add": cmd_add, "rename": cmd_rename,
     "model": lambda d: make_model(APP.project(d["project"]), d.get("what"), d.get("options") or {}, float(d.get("at") or 0)),
     "render": lambda d: render(APP.project(d["project"]), bool(d.get("final"))), "cancel": lambda d: stop_job(APP.project(d["project"])),
-    "show": cmd_show, "effect": cmd_effect,
+    "scene": lambda d: make_scene(APP.project(d["project"]), d.get("name"), d.get("data"), d.get("long"), float(d.get("at") or 0), d.get("after"), d.get("replace")),
+    "tune": lambda d: make_tune(APP.project(d["project"]), str(d.get("name"))), "tiles": lambda d: tiles(APP.project(d["project"]), int(d.get("n") or 0), float(d.get("t") or 0)),
+    "eleven": cmd_eleven, "key": cmd_key, "settings": cmd_settings, "show": cmd_show, "effect": cmd_effect,
 }
 
 
@@ -1037,19 +1264,10 @@ CALLS = {
 
 def window(link):
     """Edge oder Chrome ohne Adressleiste. Gibt den Prozess zurueck, sonst None."""
-    names = ["msedge", "google-chrome", "chrome", "chromium", "chromium-browser", "brave-browser"]
-    spots = [shutil.which(n) for n in names]
-    if os.name == "nt":
-        for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
-            if base:
-                spots += [f"{base}\\Microsoft\\Edge\\Application\\msedge.exe", f"{base}\\Google\\Chrome\\Application\\chrome.exe"]
-    if sys.platform == "darwin":
-        spots += ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"]
-    for path in spots:
-        if path and Path(path).is_file():
-            return subprocess.Popen([path, f"--app={link}", f"--user-data-dir={HOME / 'fenster'}", "--window-size=1500,920", "--no-first-run",
-                                     "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required"],
-                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for path in browsers():
+        return subprocess.Popen([path, f"--app={link}", f"--user-data-dir={HOME / 'fenster'}", "--window-size=1500,920", "--no-first-run",
+                                 "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required"],
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     webbrowser.open(link)
     return None
 

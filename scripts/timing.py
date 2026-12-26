@@ -40,7 +40,7 @@ def set_on_words(raw, base):
             raise Fehler(f"{where}: on geht nur bei normalen Videoabschnitten.")
         path = workdir((base / str(seg["source"])).resolve()) / "text.json"
         if not path.is_file():
-            raise Fehler(f"{where}: fuer on muss zuerst der Text erkannt werden.")
+            raise Fehler(f"{where}: für on muss zuerst der Text erkannt werden.")
         a, b = seconds(seg.get("start")), seconds(seg.get("end"))
         at = find_word(load(path)["words"], wish, a, b)
         if at is None:

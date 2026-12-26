@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Abo-Erinnerung</title>
+<script type="application/json" id="vorlage">{"reihe": 11, "name": "Abo-Erinnerung", "fuer": "Kleiner Hinweis unten, liegt über dem Video", "dauer": 4, "durchsichtig": true, "felder": {"text": {"name": "Text", "art": "text", "wert": "Abonnieren"}, "danach": {"name": "Nach dem Klick", "art": "text", "wert": "Abonniert"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>.k{position:absolute;left:50%;bottom:9vmin;display:flex;align-items:center;gap:2.2vmin;background:var(--farbe);color:var(--grund);font:800 5.6vmin/1 Unbounded;letter-spacing:-.03em;padding:2.6vmin 4.6vmin;border-radius:9vmin;white-space:nowrap}.hoch .k{bottom:25vh}svg{width:6vmin;height:6vmin}#m{position:absolute;left:50%;bottom:9vmin;width:8vmin;height:8vmin;z-index:3}.hoch #m{bottom:25vh}</style></head>
+<body><div class="k" id="k"><svg viewBox="0 0 24 24" fill="currentColor"><path id="g" d="M12 2a6 6 0 0 0-6 6v5l-2 4h16l-2-4V8a6 6 0 0 0-6-6zM9.500 19a2.500 2.500 0 0 0 5 0z"/></svg><span id="t"></span></div><svg id="m" viewBox="0 0 24 24"><path d="M5 2l14 11-6 1 4 7-3 1.500-4-7-5 4z" fill="#fff" stroke="#111" stroke-width="1.500" stroke-linejoin="round"/></svg>
+<script>
+const D = S.daten;
+const k = document.getElementById("k"), m = document.getElementById("m"), g = document.getElementById("g"); document.getElementById("t").textContent = D.text; const klick = Math.min(1.7, S.dauer * .45);
+S.bild(t => { const an = S.weg(t, .1, .5, 0, 1, "stoss") * (1 - S.weg(t, S.dauer - .35, .3, 0, 1, "rein")), d = t > klick && t < klick + .16 ? .93 : 1; k.style.transform = `translateX(-50%) scale(${an * d})`; document.getElementById("t").textContent = t > klick ? D.danach : D.text; k.style.background = t > klick ? "var(--schrift)" : "var(--farbe)"; g.style.transformOrigin = "12px 3px"; g.style.transform = t > klick ? `rotate(${Math.sin((t - klick) * 22) * 24 * Math.exp(-(t - klick) * 2.2)}deg)` : "";
+  const w = S.weg(t, .6, klick - .7, 0, 1, "beides"), z = S.weg(t, klick + .35, .5, 0, 1, "rein"); m.style.transform = `translate(${60 - 50 * w + 40 * z}vmin,${20 - 14 * w + 30 * z}vmin) scale(${t > klick - .05 && t < klick + .12 ? .82 : 1})`; m.style.opacity = t > .55 && z < 1 ? 1 : 0; });
+S.ton("pop", .1, -13); S.ton("click", klick, -6); S.ton("ding", klick + .08, -12);
+</script></body></html>

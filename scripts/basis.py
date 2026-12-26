@@ -24,7 +24,7 @@ class Fehler(Exception):
 def tool(name):
     path = os.environ.get(name.upper()) or shutil.which(name)
     if not path:
-        raise Fehler(f"{name} fehlt. Bitte zuerst die Einrichtung ausfuehren.")
+        raise Fehler(f"{name} fehlt. Bitte zuerst die Einrichtung ausführen.")
     return path
 
 
@@ -68,15 +68,15 @@ def graph_option():
 def seconds(value):
     """Nimmt 83.5, "83.5", "1:23.5" oder "1:02:03"."""
     if isinstance(value, bool) or value is None:
-        raise Fehler(f"Ungueltige Zeit: {value!r}")
+        raise Fehler(f"Ungültige Zeit: {value!r}")
     try:
         total = 0.0
         for part in str(value).split(":"):
             total = total * 60 + float(part)
     except ValueError:
-        raise Fehler(f"Ungueltige Zeit: {value!r}") from None
+        raise Fehler(f"Ungültige Zeit: {value!r}") from None
     if not math.isfinite(total) or total < 0:
-        raise Fehler(f"Ungueltige Zeit: {value!r}")
+        raise Fehler(f"Ungültige Zeit: {value!r}")
     return total
 
 
@@ -93,7 +93,7 @@ def load(path):
     except FileNotFoundError:
         raise Fehler(f"Datei nicht gefunden: {path}") from None
     except json.JSONDecodeError as e:
-        raise Fehler(f"{path} ist kein gueltiges JSON (Zeile {e.lineno}): {e.msg}") from None
+        raise Fehler(f"{path} ist kein gültiges JSON (Zeile {e.lineno}): {e.msg}") from None
 
 
 def save(path, data):
@@ -137,7 +137,7 @@ def probe(source):
         out, _ = run([tool("ffprobe"), "-v", "error", "-show_format", "-show_streams",
                       "-of", "json", source])
     except Fehler:
-        raise Fehler(f"{source.name} ist keine lesbare Video-, Ton- oder Bilddatei. Vielleicht laeuft die Aufnahme "
+        raise Fehler(f"{source.name} ist keine lesbare Video-, Ton- oder Bilddatei. Vielleicht läuft die Aufnahme "
                      "noch oder wurde abgebrochen.") from None
     data = json.loads(out)
     video = [s for s in data["streams"] if s["codec_type"] == "video"

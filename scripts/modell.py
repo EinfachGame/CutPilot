@@ -154,7 +154,7 @@ def find_blender():
         [Path("/Applications/Blender.app/Contents/MacOS/Blender")]
     spots = [p for p in spots if p.is_file()]
     if not spots:
-        raise Fehler("Fuer .blend und .fbx muss Blender installiert sein. Oder das Modell in Blender als .glb speichern.")
+        raise Fehler("Für .blend und .fbx muss Blender installiert sein. Oder das Modell in Blender als .glb speichern.")
     return str(max(spots, key=lambda p: [int(x) for x in p.parent.name.split()[-1].split(".") if x.isdigit()]))
 
 
@@ -238,11 +238,11 @@ def make(a, python):
     kind = "text" if what.lower().startswith("text:") else what.lower() if what.lower() in SHAPES else "datei"
     source = Path(what).resolve() if kind == "datei" else None
     if source and not source.is_file():
-        raise Fehler(f"Modell nicht gefunden: {source}. Moeglich sind eine Datei, text:WORT, {', '.join(SHAPES)}.")
+        raise Fehler(f"Modell nicht gefunden: {source}. Möglich sind eine Datei, text:WORT, {', '.join(SHAPES)}.")
     if source and source.suffix.lower() not in FILES | BLENDER:
-        raise Fehler(f"{source.suffix} geht nicht. Moeglich: {', '.join(sorted(FILES | BLENDER))}.")
+        raise Fehler(f"{source.suffix} geht nicht. Möglich: {', '.join(sorted(FILES | BLENDER))}.")
     if kind == "karte" and not a.bild:
-        raise Fehler("Fuer karte bitte --bild angeben.")
+        raise Fehler("Für karte bitte --bild angeben.")
     for name, low, high in (("dauer", 0.1, 60), ("kamera", -80, 80), ("rein_dauer", 0.05, 5), ("takt", 0.3, 60), ("tiefe", 0.01, 1),
                             ("leuchten", 0, 1), ("winkel", -3600, 3600), ("grad", -36000, 36000)):
         number(getattr(a, name), name.replace("_", "-"), low, high)
@@ -261,7 +261,7 @@ def make(a, python):
     else:
         if subprocess.run([str(python), "-c", "import numpy"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode \
                 if Path(python).is_file() else True:
-            raise Fehler("Der Baustein fuer 3D ist nicht installiert (einrichten --modelle).")
+            raise Fehler("Der Baustein für 3D ist nicht installiert (einrichten --modelle).")
         up = a.oben or ("z" if source and source.suffix.lower() in (".stl", ".3mf") else "y")
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)

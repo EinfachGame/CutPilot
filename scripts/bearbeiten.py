@@ -103,7 +103,7 @@ def split(raw, plan, n, t):
     if not SHORTEST <= t <= long - SHORTEST:
         raise Fehler("Zu nah am Rand zum Teilen. Den Abspielkopf mitten in den Clip setzen.")
     if seg.get("reverse"):
-        raise Fehler("Rueckwaerts laufende Clips lassen sich nicht teilen.")
+        raise Fehler("Rückwärts laufende Clips lassen sich nicht teilen.")
     left, right = seg, copy.deepcopy(seg)
     if "source" in seg and "freeze" not in seg:
         cut = round(seconds(seg["start"]) + t * float(seg.get("speed", 1)), 3)
@@ -149,6 +149,83 @@ def split(raw, plan, n, t):
                 else:
                     o["segment"], o["offset"] = n + 2, round(got["at"] - at - t, 3)
     raw["segments"].insert(n + 1, right)
+
+
+def freeze(raw, plan, n, t, long=1.5):
+    """Standbild an der Stelle t in den Abschnitt setzen."""
+    seg, t = number_of(raw, n), float(t)
+    if "source" not in seg or "freeze" in seg or seg.get("reverse"):
+        raise Fehler("Ein Standbild geht nur in einem normal laufenden Videoclip.")
+    spot = round(min(seconds(seg["start"]) + t * float(seg.get("speed", 1)), seconds(seg["end"]) - 0.05), 3)
+    still = {k: copy.deepcopy(seg[k]) for k in ("source", "layout", "x", "y", "zoom", "cam", "cam_height", "hud") if k in seg}
+    still.update(start=spot, freeze=round(max(SHORTEST, min(600, float(long))), 3))
+    if isinstance(seg.get("effects"), list):
+        whole = [e for e in seg["effects"] if "from" not in e and "to" not in e]
+        if whole:
+            still["effects"] = copy.deepcopy(whole)
+    size = long_of(seg)
+    to = n if t < SHORTEST else n + 1
+    if SHORTEST <= t <= size - SHORTEST:
+        split(raw, plan, n, t)
+    if to == n and "transition" in seg:
+        still["transition"] = seg.pop("transition")
+    return insert(raw, plan, "segments", still, after=to - 1)
+
+
+def pace(raw, n, parts):
+    """Tempo-Kurve: Abschnitt in Teile mit eigenem Tempo zerlegen. parts: [[Anteil, Tempo], ...]"""
+    seg = number_of(raw, n)
+    if "source" not in seg or "freeze" in seg or seg.get("reverse"):
+        raise Fehler("Tempo-Kurven gehen nur bei normal laufenden Videoclips.")
+    if any(k in seg for k in ("camera", "moments", "follow")) or any("from" in e or "to" in e for e in seg.get("effects") or [] if isinstance(e, dict)):
+        raise Fehler("Dieser Clip hat schon Fahrten oder Effekte an festen Stellen. Zuerst das Tempo wählen, dann die Effekte.")
+    if not isinstance(parts, list) or not 1 <= len(parts) <= 12 or not all(isinstance(p, list) and len(p) == 2 and p[0] > 0 and 0.1 <= p[1] <= 20 for p in parts):
+        raise Fehler("Diese Tempo-Kurve stimmt nicht.")
+    a, b, whole = seconds(seg["start"]), seconds(seg["end"]), sum(p[0] for p in parts)
+    if any((b - a) * p[0] / whole / p[1] < SHORTEST + 0.02 for p in parts):
+        raise Fehler("Der Clip ist für diese Tempo-Kurve zu kurz.")
+    old, new, at = float(seg.get("speed", 1)), [], a
+    for i, (share, speed) in enumerate(parts):
+        one = copy.deepcopy(seg)
+        one["start"], at = round(at, 3), at + (b - a) * share / whole
+        one["end"], one["speed"] = round(b if i == len(parts) - 1 else at, 3), speed
+        for key in ("transition", "fade_in", "chapter") if i else ():
+            one.pop(key, None)
+        if i < len(parts) - 1:
+            one.pop("fade_out", None)
+        new.append(one)
+    more = len(new) - 1
+    renumber(raw, lambda k: k + more if k > n + 1 else k)
+    for kind in LAYERS:
+        for o in raw.get(kind) or []:
+            if isinstance(o, dict) and o.get("segment") == n + 1 and "offset" in o:
+                spot = a + float(o["offset"]) * old
+                k = next((i for i, x in enumerate(new) if spot < x["end"]), more)
+                o["segment"], o["offset"] = n + 1 + k, round(max(0, spot - new[k]["start"]) / new[k]["speed"], 3)
+    raw["segments"][n:n + 1] = new
+
+
+def everywhere(raw, plan, values):
+    """Dieselben Angaben fuer alle Clips. Uebergaenge richten sich nach der Laenge der Clips."""
+    allowed = {"effects", "transition", "layout", "volume_db", "mute", "zoom"}
+    if set(values) - allowed:
+        raise Fehler("Das lässt sich nicht auf alle Clips übertragen.")
+    got = plan["segments"]
+    for i, seg in enumerate(raw["segments"]):
+        for key, value in values.items():
+            if key == "transition":
+                if i == 0 or value is None:
+                    seg.pop(key, None)
+                    continue
+                short = min(got[i]["length"], got[i - 1]["length"])
+                if short >= 0.4:
+                    seg[key] = {"type": value["type"], "duration": round(min(float(value.get("duration", 0.4)), short / 2.5), 3)}
+            elif value is None:
+                seg.pop(key, None)
+            elif key in ("volume_db", "mute") and "source" not in seg or key in ("layout", "zoom") and "background" in seg:
+                continue
+            else:
+                seg[key] = copy.deepcopy(value)
 
 
 def halves(keys, t):
@@ -224,7 +301,7 @@ def change(raw, kind, n, values):
     goal = raw if kind == "plan" else raw.setdefault("music", {}) if kind == "music" else \
         number_of(raw, n) if kind == "segments" else layer_of(raw, kind, n)
     if kind == "plan" and set(values) & {"segments", "output", *LAYERS}:
-        raise Fehler("Das laesst sich hier nicht aendern.")
+        raise Fehler("Das lässt sich hier nicht ändern.")
     for key, value in values.items():
         if value is None:
             goal.pop(key, None)
@@ -246,7 +323,7 @@ def insert(raw, plan, kind, value, at=None, after=None):
         raw["music"] = value
         return 0
     if kind not in LAYERS:
-        raise Fehler("Das laesst sich nicht einfuegen.")
+        raise Fehler("Das lässt sich nicht einfügen.")
     attach(value, at or 0, raw, plan)
     raw.setdefault(kind, []).append(value)
     return len(raw[kind]) - 1
@@ -275,6 +352,14 @@ def apply(raw, plan, op):
     if what == "set":
         change(raw, op["kind"], op.get("n"), op["values"])
         return [op["kind"], op.get("n", 0)]
+    if what == "freeze":
+        return ["segments", freeze(raw, plan, op["n"], op["t"], op.get("long", 1.5))]
+    if what == "pace":
+        pace(raw, op["n"], op["parts"])
+        return ["segments", op["n"]]
+    if what == "everywhere":
+        everywhere(raw, plan, op["values"])
+        return None
     if what == "insert":
         return [op["kind"], insert(raw, plan, op["kind"], op["value"], op.get("at"), op.get("after"))]
     raise Fehler("Diesen Handgriff gibt es nicht.")

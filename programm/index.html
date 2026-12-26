@@ -15,6 +15,7 @@
     <button id="settings-open" class="ghost" data-icon="gear">Einstellungen</button>
   </header>
   <h1>Zieh dein Video rein.<br>Sag, was du willst.</h1>
+  <div class="modes" role="tablist" aria-label="Was willst du machen?"><button id="mode-film" role="tab" aria-selected="true" data-icon="cut">Aufnahme schneiden</button><button id="mode-idea" role="tab" aria-selected="false" data-icon="spark">Neues Video von Claude</button></div>
   <form id="start-form" class="console">
     <div class="load">
       <button id="drop" class="drop" type="button">
@@ -25,7 +26,7 @@
       <ul id="files" class="files"></ul>
     </div>
     <div class="order">
-      <label for="wish">Dein Auftrag an Claude</label>
+      <label for="wish" id="wish-label">Dein Auftrag an Claude</label>
       <textarea id="wish" placeholder="Nimm die lustigsten Momente und schneide die Pausen raus. Zoome auf meine Facecam, wenn ich mich erschrecke. Die Stelle mit dem Menü soll weg."></textarea>
       <p id="start-note" class="note">Ohne Auftrag öffnet sich gleich die Timeline zum Selberschneiden.</p>
     </div>
@@ -61,7 +62,7 @@
     <div id="problem" class="problem" hidden></div>
     <div class="screen"><canvas id="view" width="640" height="360"></canvas><p id="view-note" class="view-note"></p></div>
     <div class="controls">
-      <div class="side"><button id="split" class="ghost" data-icon="cut" title="Clip am Abspielkopf teilen (S)">Teilen</button><button id="copy" class="ghost icon" data-icon="copy" title="Verdoppeln (Strg+D)" aria-label="Verdoppeln"></button><button id="remove" class="ghost icon" data-icon="bin" title="Löschen (Entf)" aria-label="Löschen"></button></div>
+      <div class="side"><button id="split" class="ghost" data-icon="cut" title="Clip am Abspielkopf teilen (S)">Teilen</button><button id="copy" class="ghost icon" data-icon="copy" title="Verdoppeln (Strg+D)" aria-label="Verdoppeln"></button><button id="remove" class="ghost icon" data-icon="bin" title="Löschen (Entf)" aria-label="Löschen"></button><i class="gap"></i><button id="cut-left" class="ghost icon" data-icon="cutleft" title="Alles links vom Abspielkopf im Clip weg (Q)" aria-label="Links wegschneiden"></button><button id="cut-right" class="ghost icon" data-icon="cutright" title="Alles rechts vom Abspielkopf im Clip weg (W)" aria-label="Rechts wegschneiden"></button><button id="still" class="ghost icon" data-icon="still" title="Standbild einsetzen (F)" aria-label="Standbild einsetzen"></button><button id="aim" class="ghost icon" data-icon="aim" title="Zoom auf eine Stelle: danach im Bild einen Kasten ziehen (Z)" aria-label="Zoom auf eine Stelle"></button></div>
       <span id="time" class="time">00:00.0</span>
       <button id="play" class="play" aria-label="Abspielen" title="Leertaste"><svg viewBox="0 0 24 24" width="20" height="20"><path id="play-icon" d="M7 4v16l13-8z" fill="currentColor"/></svg></button>
       <span id="total" class="time dim">00:00.0</span>
@@ -89,7 +90,7 @@
 
 <div id="veil" class="veil" hidden><strong>Hier loslassen</strong></div>
 <dialog id="dialog"><div id="dialog-body"></div></dialog>
-<div id="toast" class="toast" role="status" hidden></div>
+<div id="toast" class="toast" role="status" popover="manual"></div>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -6,7 +6,7 @@ def grid(rise, step):
     """Schaetzt Tempo und Lage der Schlaege aus den Einsaetzen."""
     n = len(rise)
     if n * step < 6:
-        raise Fehler("Das Stueck ist zu kurz, um einen Takt zu finden.")
+        raise Fehler("Das Stück ist zu kurz, um einen Takt zu finden.")
     mean = sum(rise) / n
     x = [max(0.0, v - mean) for v in rise[:int(120 / step)]]
     power = sum(v * v for v in x) or 1
@@ -63,10 +63,10 @@ def montage(found, moments, length, per_cut, music_start, lead):
     """Legt jeden Moment so, dass er genau auf einen Schlag faellt."""
     beats = [b - music_start for b in found["beats"] if b >= music_start - 0.02]
     if len(beats) < per_cut + 1:
-        raise Fehler("Zu wenig Schlaege fuer eine Montage.")
+        raise Fehler("Zu wenig Schlaege für eine Montage.")
     edges = [0.0] + [b for b in beats[per_cut::per_cut] if b <= length + 0.6 * per_cut * (beats[1] - beats[0])]
     if len(edges) < 2:
-        raise Fehler("Die Montage ist kuerzer als ein Schnitt. Laenge oder Schlaege pro Schnitt aendern.")
+        raise Fehler("Die Montage ist kürzer als ein Schnitt. Länge oder Schlaege pro Schnitt ändern.")
     slots = list(zip(edges, edges[1:]))
     out = []
     for (a, b), m in zip(slots, moments):

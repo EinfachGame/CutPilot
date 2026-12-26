@@ -12,6 +12,10 @@ NAMES = {
     "boom": "tiefer Schlag", "hit": "harter Treffer", "riser": "Spannung steigt, 2 s",
     "success": "Sieg", "fail": "Niederlage", "error": "falsch, Summer", "glitch": "Bildstoerung",
     "shutter": "Kamera, Standbild", "tick": "Uhr, Zaehler",
+    "coin": "Muenze eingesammelt", "levelup": "Aufstieg", "laser": "Laser", "jump": "Sprung", "powerdown": "Kraft weg",
+    "heartbeat": "Herzschlag, 2 Schlaege", "drumroll": "Trommelwirbel, 1,6 s", "bassdrop": "Bass faellt ab", "sparkle": "Glitzern",
+    "swipe": "schnelles Wischen", "typing": "Tippen, 1 s", "alarm": "Alarm", "rewind": "Zurueckspulen", "whistle": "Pfiff nach unten",
+    "notification": "Nachricht", "explosion": "Explosion",
 }
 
 
@@ -119,12 +123,69 @@ def make(name):
         n = s(0.05)
         one = times(band(noise(n, 7), lambda p: 3800, 1.2), fall(n, 90, 0.0005))
         return add(one, later([x * 0.8 for x in one], 0.09))
-    raise Fehler(f"Den Soundeffekt {name!r} gibt es nicht. Moeglich: {', '.join(NAMES)}")
+    if name == "coin":
+        return add(times([x * .7 for x in tone(s(.08), lambda t: 988, square)], fall(s(.08), 6)),
+                   later(times([x * .7 for x in tone(s(.45), lambda t: 1319, square)], fall(s(.45), 8)), 0.08))
+    if name == "levelup":
+        return add(*[later(times([x * .7 for x in tone(s(.2), lambda t, f=f: f, square)], fall(s(.2), 9)), i * 0.075)
+                     for i, f in enumerate((392, 523, 659, 784, 1047, 1319))])
+    if name == "laser":
+        n = s(0.3)
+        return times(tone(n, lambda t: 180 + 2400 * math.exp(-t * 13), square), fall(n, 9))
+    if name == "jump":
+        n = s(0.22)
+        return times(tone(n, lambda t: 260 + 2600 * t, square), fall(n, 9))
+    if name == "powerdown":
+        n = s(0.9)
+        return times(tone(n, lambda t: 620 * 2 ** (-t * 3) * (1 + .03 * math.sin(50 * t)), square), fall(n, 2.2, 0.01))
+    if name == "heartbeat":
+        one = times(tone(s(.22), lambda t: 45 + 50 * math.exp(-t * 30)), fall(s(.22), 16, 0.006))
+        beat = add(one, later([x * .7 for x in one], .19))
+        return add(beat, later(beat, .85))
+    if name == "drumroll":
+        out, t, k = [0.0] * s(1.75), 0.0, 0
+        while t < 1.6:
+            one = times(band(noise(s(.05), 20 + k % 5), lambda p: 1500, .9), fall(s(.05), 55, 0.0005))
+            loud, at = .35 + .65 * (t / 1.6) ** 2, s(t)
+            for i, x in enumerate(one):
+                out[at + i] += x * loud
+            t, k = t + .045, k + 1
+        return out
+    if name == "bassdrop":
+        n = s(1.8)
+        return times(tone(n, lambda t: 30 + 130 * math.exp(-t * 1.9)), fall(n, 1.3, 0.01))
+    if name == "sparkle":
+        r = random.Random(9)
+        return add(*[later([x * .5 for x in bell(r.choice((1568, 1760, 2093, 2349, 2637, 3136)), .5, 9)], i * 0.055) for i in range(12)])
+    if name == "swipe":
+        n = s(0.18)
+        return times(band(noise(n, 11), lambda p: 1200 + 5200 * p, 1.6), [math.sin(math.pi * i / n) ** 1.5 for i in range(n)])
+    if name == "typing":
+        r = random.Random(12)
+        return add(*[later([x * r.uniform(.5, 1) for x in times(band(noise(s(.03), k), lambda p: 2600, 1), fall(s(.03), 150, .0004))],
+                           k * .1 + r.uniform(0, .04)) for k in range(10)])
+    if name == "alarm":
+        n = s(1.2)
+        return [x * .6 * min(1, (n - i) / 600) for i, x in enumerate(tone(n, lambda t: 880 if t % .3 < .15 else 660, square))]
+    if name == "rewind":
+        n = s(0.9)
+        return times(add(tone(n, lambda t: 500 + 1500 * t + 380 * math.sin(75 * t)), [x * .3 for x in band(noise(n, 13), lambda p: 3000)]),
+                     [min(1, i / 1500, (n - i) / 1500) for i in range(n)])
+    if name == "whistle":
+        n = s(1.1)
+        return times(tone(n, lambda t: 1900 - 1150 * (t / 1.1) ** 1.4 + 14 * math.sin(36 * t)), [min(1, i / 1200, (n - i) / 5000) for i in range(n)])
+    if name == "notification":
+        return add(bell(784, .5, 8), later(bell(1175, .8, 6), .11))
+    if name == "explosion":
+        n = s(1.6)
+        return add(times(band(noise(n, 14), lambda p: 1400 * (1 - p) ** 3 + 60, .8), fall(n, 3)),
+                   times(tone(n, lambda t: 32 + 70 * math.exp(-t * 9)), fall(n, 4)))
+    raise Fehler(f"Den Soundeffekt {name!r} gibt es nicht. Möglich: {', '.join(NAMES)}")
 
 
 def effect_file(name):
     if name not in NAMES:
-        raise Fehler(f"Den Soundeffekt {name!r} gibt es nicht. Moeglich: {', '.join(NAMES)}")
+        raise Fehler(f"Den Soundeffekt {name!r} gibt es nicht. Möglich: {', '.join(NAMES)}")
     target = HOME / "sfx" / f"{name}.wav"
     if not target.is_file():
         data = make(name)

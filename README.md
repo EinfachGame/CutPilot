@@ -1,126 +1,131 @@
-![Cut Pilot](bilder/cut-pilot.png)
+![Cut Pilot: Claude cuts your footage, you just say what you want](bilder/cut-pilot.gif)
 
 # Cut Pilot
 
-**Your AI video editor for Claude Code.** Turns raw recordings into long-form videos and Shorts, with smart cuts, zooms, effects, captions, 3D models and ElevenLabs voice support. The guide below and the plugin itself speak German.
+[Deutsch](README.de.md)
+
+**Drop in a video, say what you want, get a finished cut.** Cut Pilot is a video editor with Claude inside. It turns long recordings into YouTube videos and Shorts, and it can animate completely new videos without any footage. It runs on your own computer, as an app with a timeline and as a plugin for Claude Code.
+
+*The animation above was made with Cut Pilot and no camera: [watch it with sound](bilder/cut-pilot-trailer.mp4) or [look at its scenes](beispiele/trailer).*
 
 ```
 /plugin marketplace add EinfachGame/CutPilot
 /plugin install cut-pilot@einfachgame
 ```
 
-It also comes as a desktop app with timeline and chat: run `/cut-pilot:programm`.
+Type both lines into Claude Code, then `/cut-pilot:programm` opens the app. Starting from zero? See [Install](#install). The app and the plugin speak German; you can write to Claude in any language.
 
----
+## The app
 
-![Das Programm: Vorschau, Timeline und Chat](bilder/programm.png)
+![Preview, timeline, effects and chat](bilder/programm.png)
 
-*Beispiel mit dem freien Spiel SuperTuxKart.*
+*Example footage: the free game SuperTuxKart. Claude's reply on the right was staged for this picture.*
 
-Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus werden soll. Claude sieht sich das Material an, schneidet es mit FFmpeg auf deinem Rechner und kontrolliert das Ergebnis.
+1. **Drop in a recording** and write what Claude should make of it. Or leave that empty and cut it yourself.
+2. **Or pick "Neues Video von Claude"** (new video by Claude): describe an idea, and Claude writes, designs and animates the whole thing.
+3. **Click anything in the timeline** and tell Claude how it should change. Undo always works, for Claude's edits too.
+4. **Export.** The finished video lands in `Videos/Cut Pilot`.
 
-## Das Programm
+### Ready to click
 
-`/cut-pilot:programm` öffnet Cut Pilot als eigenes Fenster und legt auf Wunsch ein Symbol auf den Schreibtisch.
+![Filters and effects](bilder/effekte.jpg)
 
-1. Video hineinziehen, Format wählen und schreiben, was Claude daraus machen soll. Oder ohne Auftrag gleich selbst schneiden.
-2. In der Timeline kürzen, teilen, verschieben und löschen. Texte, 3D-Schrift, Bilder, Töne und Musik liegen auf eigenen Spuren.
-3. Etwas anklicken und rechts sagen, wie es anders werden soll. Rückgängig geht immer, auch bei Claude.
-4. **Genaue Vorschau** zeigt alle Effekte, **Exportieren** legt das fertige Video in `Videos/Cut Pilot`.
+*All 94 filters and effects on the same shot, really rendered.*
 
-Tasten: Leertaste spielt ab, `S` teilt, `Entf` löscht, `Strg+Z` macht rückgängig, Pfeile gehen Bild für Bild.
+| Panel | What is inside |
+|---|---|
+| Scenes | 12 animated templates: title, chapter, countdown, ranking, bar chart, versus, steps, quote, outro, lower third, subscribe reminder, particles such as confetti and snow |
+| Effects | 30 filters and 64 effects, every tile previews your own picture |
+| Transitions | 36, for one cut or for all of them |
+| Motion | 20 camera moves and 10 speed curves |
+| Text | 28 text styles, 10 caption styles |
+| Sound | 30 built-in sounds, 6 kinds of music, plus a sound library through ElevenLabs |
+| 3D | 3D lettering and your own models (STL, 3MF, OBJ, GLB, Blender) |
 
-Das Programm benutzt dein angemeldetes Claude Code. Aufträge zählen zu den Nutzungsgrenzen deines Claude-Abos, ein API-Schlüssel ist nicht nötig. Schneiden von Hand kostet nichts. Es läuft nur auf deinem Rechner und braucht Microsoft Edge oder Google Chrome.
+### Keys
 
-## Was es kann
+| Key | What it does |
+|---|---|
+| Space | play |
+| `S` | split the clip |
+| `Q` / `W` | cut away everything left or right of the playhead in the clip |
+| `F` | insert a freeze frame |
+| `Z` | draw a box in the picture to zoom there |
+| `Del`, `Ctrl+Z`, `Ctrl+D` | delete, undo, duplicate |
+| Arrows | frame by frame, with Shift one second |
 
-- Langvideos, hochkante Shorts und quadratische Videos
-- Rohschnitt ohne Pausen und Ähms, Versprecher und doppelte Anläufe finden, Szenenwechsel, Schnitte auf den Beat
-- OBS-Aufnahmen mit getrennten Tonspuren: Mikrofon erkennen, mit dem Spiel mischen, Spiel unter der Stimme leiser
-- Hören: Lachen, Schreie, Knalle und Musik erkennen, prüfen ob im fertigen Video jedes Wort zu verstehen ist
-- Objekte verfolgen: Ausschnitt, Kamera, Verpixelung oder Text folgen automatisch
-- Minikarte, Leben oder Platzierung im Hochformat als kleine Ausschnitte mitlaufen lassen
-- Personen ohne Greenscreen freistellen, auch mit Text dahinter
-- Seite zum Ansehen und Anmerken des Schnitts
-- Timing-Feinschliff: Pausen nach Satzart, Lacher ausspielen, Luft vor der Pointe, Schnitte auf die Musik, Text und Zoom genau auf ein Wort
-- 3D: eigene Modelle (STL, 3MF, OBJ, GLB, mit Blender auch BLEND und FBX), 3D-Schrift, Münzen und Würfel animiert im Bild
-- Montagen im Takt der Musik und Thumbnails
-- Zahlen im Spiel mitlesen, etwa Platz, Leben oder Kills, und jede Wende finden
-- Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
-- Sechs fertige Looks (`ruhig`, `gaming`, `kino`, `retro`, `neon`, `sport`) und Effekt-Pakete für Witz, Schreck, Sieg und Niederlage
-- Ein Schnitt, mehrere Formate: quer, hochkant, quadratisch
-- Prüfung des Schnittplans vor dem Bauen, etwa auf Schnitte mitten im Wort
-- Zoom-Fahrten auf Facecam oder Details, Wackeln, Drehen, Zeitlupe, Zeitraffer, Standbild, rückwärts
-- 24 Bildeffekte, 36 Übergänge, Farb-Looks, Bereiche verdecken
-- Bild-im-Bild, Greenscreen, Fotos, Texte mit Animation, Pfeile, Kreise, Zähler, Fortschrittsbalken
-- Untertitel mit Wortzeiten, hervorgehobenen Wörtern und Animation, dazu eine `.srt`-Datei und Kapitel für YouTube
-- 14 eingebaute Soundeffekte, eigene Sounds, Sprecherstimmen, Musik, Ton-Effekte, gleichmäßige Lautstärke
-- Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
-- Schnitte als XML für Premiere und DaVinci Resolve
+## What Claude can do for you
 
-Nicht möglich: Spielfiguren freistellen, 3D-Modelle in eine bewegte Kamera einrechnen, Retusche.
+- **Understand the recording:** speech with word timing, pauses and ums, retakes, laughter and screams, scene changes, the facecam, wins and deaths in games, numbers on screen.
+- **Cut it:** rough cut without dead air, highlights, cuts on the beat, timing that leaves room before a punchline, zooms exactly on a word.
+- **Dress it up:** captions, text, moments such as a scare or a win, blurring that follows an object, people cut out without a green screen, split layouts for Shorts.
+- **Mix the sound:** separate OBS tracks, game quieter under the voice, even loudness.
+- **Create from nothing:** Claude writes scenes as small web pages, Cut Pilot renders them frame by frame, with sounds on each movement and music whose beat matches the cuts. These are animated graphics, not filmed or photorealistic footage.
+- **Check the result:** cuts in the middle of a word, unreadable text, words nobody can understand.
 
-## Installieren
+Not possible: cutting out game characters, placing 3D into a moving camera, retouching.
 
-**1. Python und FFmpeg.** Unter Windows die Eingabeaufforderung öffnen (Windows-Taste, `cmd` tippen, Enter) und nacheinander eingeben:
+## What it costs
+
+| | |
+|---|---|
+| Cutting by hand, effects, scenes, built-in music | nothing |
+| Claude with your Claude subscription | counts toward the usage limits of your plan |
+| Claude with your own API key | billed by Anthropic. The app shows the approximate cost after each request and stops at the limit you set |
+| ElevenLabs | credits from your ElevenLabs account for everything you generate |
+
+You switch between subscription and API key in the settings. Either way [Claude Code](https://claude.com/claude-code) must be installed, because it carries out the requests. Keys stay on your computer; on Windows they are encrypted for your user account.
+
+### ElevenLabs sounds: what is allowed
+
+With your own key you can pick from suggestions or describe a sound, a piece of music or a voice-over. You may use the results in your videos. You may not pass them on by themselves or as a collection, which is why none are included here. On the free ElevenLabs plan, videos that earn money are excluded and ElevenLabs has to be named in the title. The [ElevenLabs terms](https://elevenlabs.io/creative-terms) apply.
+
+## Install
+
+**1. Python and FFmpeg.** On Windows, open the command prompt and enter:
 
 ```
 winget install Python.Python.3.12
 winget install Gyan.FFmpeg
 ```
 
-Auf dem Mac mit Homebrew: `brew install python ffmpeg`. Danach das Fenster schließen und neu öffnen.
+On a Mac with Homebrew: `brew install python ffmpeg`. Then close the window and open it again. The app window also needs Microsoft Edge (already on Windows) or Google Chrome.
 
-**2. Plugin.** In Claude Code nacheinander eingeben:
+**2. The plugin.** In Claude Code:
 
 ```
 /plugin marketplace add EinfachGame/CutPilot
 /plugin install cut-pilot@einfachgame
 ```
 
-Statt des Namens geht auch der ganze Link: `/plugin marketplace add https://github.com/EinfachGame/CutPilot`.
+**3. Set up.** Restart Claude Code, then run `/cut-pilot:einrichten`. It checks Python and FFmpeg. Speech recognition, facecam detection and 3D are optional and can be installed from the app's settings with one click.
 
-Liegt das Plugin als Datei `cut-pilot.plugin` vor, geht es auch ohne GitHub: Datei in `cut-pilot.zip` umbenennen, in einen Ordner entpacken und statt der ersten Zeile diesen Ordner angeben, z. B. `/plugin marketplace add C:\Plugins\cut-pilot`.
+**4. Open the app** with `/cut-pilot:programm`. It can put an icon on your desktop.
 
-**3. Einrichten.** Claude Code neu starten, dann:
+To update later: `/plugin marketplace update einfachgame`.
 
-```
-/cut-pilot:einrichten
-```
-
-Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Für ElevenLabs `/mcp` öffnen und beim Eintrag `elevenlabs` anmelden.
-
-## Benutzen
+## Use it without the app
 
 ```
-/cut-pilot:shorts C:\Videos\aufnahme.mp4 3
-/cut-pilot:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
-/cut-pilot:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
-/cut-pilot:elevenlabs Soundeffekt bei jedem Zoom
-/cut-pilot:montage C:\Videos\aufnahme.mp4 C:\Musik\lied.mp3
-/cut-pilot:modelle-3d "SIEG!" bei 1:23 von oben ins Bild fallen lassen
-/cut-pilot:thumbnail C:\Videos\aufnahme.mp4
-/cut-pilot:automatik D:\Aufnahmen shorts 3
-/cut-pilot:stil Zooms nur auf Reaktionen
+/cut-pilot:shorts C:\Videos\recording.mp4 3
+/cut-pilot:langvideo C:\Videos\recording.mp4 about 10 minutes
+/cut-pilot:videos-erzeugen A short video about the five best karts, 40 seconds
+/cut-pilot:schneiden zoom to the facecam at 1:23 and add the text "WHAT?!"
+/cut-pilot:montage C:\Videos\recording.mp4 C:\Music\song.mp3
+/cut-pilot:modelle-3d "WIN!" drops into the picture at 1:23
+/cut-pilot:thumbnail C:\Videos\recording.mp4
 ```
 
-Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKILL.md` und lässt sich dort ändern.
+The [German guide](README.de.md) lists every feature and command.
 
-## Gut zu wissen
+## Privacy
 
-- Originalvideos werden nie verändert. Arbeitsdateien liegen im Ordner `schnitt` neben dem Video.
-- Viele Effekte in Full HD mit 60 Bildern brauchen auf langsamen Rechnern deutlich länger, als das Video dauert. Dafür gibt es die Vorschau und `--schnell` für die Grafikkarte.
-- Der Schnitt läuft auf deinem Rechner. Einzelbilder und erkannter Text gehen an Claude, damit es entscheiden kann. An ElevenLabs geht nur, was du dort erzeugen oder erkennen lässt.
+Your original videos are never changed, and cutting happens on your computer. Claude receives single frames and the recognised text so it can decide. ElevenLabs receives only what you ask it to generate or transcribe. The app only listens on your own machine.
 
-## Aufbau
+## Good to know
 
-| Ordner | Inhalt |
-|---|---|
-| `skills/` | Anleitungen für Claude |
-| `referenz/` | alle Angaben für Schnittplan und Effekte |
-| `looks/` | fertige Stile |
-| `programm/` | das Fenster, Schriften Unbounded und Figtree (SIL Open Font License) |
-| `scripts/` | das Schnittprogramm in Python |
-| `tests/` | Selbsttest: `python3 tests/test_alles.py` |
-| `modelle/` | Gesichtserkennung YuNet (MIT) und Verfolgung VitTrack (Apache 2.0), Lizenzen liegen daneben |
-| `.mcp.json` | Zugang zu ElevenLabs |
+- Tested on Linux with FFmpeg 6. Windows and macOS are supported by the code but have had little testing so far; please open an issue if something breaks.
+- Preview effects are close approximations. "Genaue Vorschau" renders the exact picture.
+- Self-test: `python3 tests/test_alles.py`
+
+Fonts: Unbounded and Figtree (SIL Open Font License). Face detection YuNet (MIT) and tracking VitTrack (Apache 2.0), licences are next to the files in `modelle/`.

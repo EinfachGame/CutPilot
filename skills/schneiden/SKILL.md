@@ -27,6 +27,8 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `bilder VIDEO --von 1:00 --bis 2:00 --anzahl 12` | Übersichtsbild, danach mit Read ansehen; `--at` für genaue Zeiten |
 | `suche VIDEO "worte"` | Wo wird etwas gesagt |
 | `doppelt VIDEO` | Sätze, die neu angesetzt wurden, und direkt doppelt Gesagtes |
+| `vorlagen [GRUPPE] [NAME]` | Fertige Filter, Effekte, Kamerafahrten, Tempo-Kurven, Texte und Untertitel. `camera` darin hat `p` von 0 bis 1 statt `t`: mal Länge des Abschnitts rechnen |
+| `szene`, `musik` | Eigene animierte Szenen und Musik ohne Kosten, siehe Skill `videos-erzeugen` |
 | `szenen VIDEO` | Szenenwechsel und schwarze Stellen (in Spielen oft Tod, Neustart oder Laden) |
 | `rohschnitt VIDEO` | Plan ohne lange Pausen und ohne Ähs und Ähms als Startpunkt. Nennt jedes entfernte Wort: kurz gegenlesen, ob ein echtes dabei war. `--aehs-lassen` behält sie |
 | `geraeusche VIDEO` | dein Gehör: Lachen, Schreie, Knalle, Musik, Husten mit Zeiten |

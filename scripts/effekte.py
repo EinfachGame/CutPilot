@@ -13,11 +13,11 @@ def number(value, name, low, high):
 
 def only(data, allowed, where):
     if not isinstance(data, dict):
-        raise Fehler(f"{where}: hier gehoert ein Block mit {{...}} hin.")
+        raise Fehler(f"{where}: hier gehört ein Block mit {{...}} hin.")
     unknown = set(data) - set(allowed) - {"note"}
     if unknown:
         raise Fehler(f"{where}: unbekannt: {', '.join(sorted(unknown))}. "
-                     f"Moeglich: {', '.join(sorted(allowed))}")
+                     f"Möglich: {', '.join(sorted(allowed))}")
 
 
 def rect(value, where):
@@ -78,7 +78,7 @@ def keyframes(raw, fields, where, focus=False):
             key[name] = number(k.get(name, before), f"{spot}: {name}", low, high)
         keys.append(key)
     if any(b["t"] <= a["t"] for a, b in zip(keys, keys[1:])):
-        raise Fehler(f"{where}: die Zeiten der Punkte muessen ansteigen.")
+        raise Fehler(f"{where}: die Zeiten der Punkte müssen ansteigen.")
     return keys
 
 
@@ -140,12 +140,26 @@ SIMPLE = {
     "cinema_bars": ({"size": (0.11, 0, 0.4)},
                     lambda p: f"drawbox=x=0:y=0:w=iw:h=ih*{p['size']}:c=black:t=fill,"
                               f"drawbox=x=0:y=ih-ih*{p['size']}:w=iw:h=ih*{p['size']}:c=black:t=fill"),
+    "posterize": ({"levels": (6, 3, 16)}, lambda p: "lutyuv=y=floor(val/{0})*{0}+{1}".format(round(256 / p["levels"]), round(64 / p["levels"]))),
+    "scanlines": ({"strength": (0.4, 0, 1)}, lambda p: "drawgrid=w=iw+4:h={0}:t={1}:c=black@{2}".format(
+        max(3, round(p["H"] / 180)), max(1, round(p["H"] / 540)), f(p["strength"]))),
+    "rainbow": ({"speed": (0.4, 0.05, 1.5)}, lambda p: f"hue=h=t*{f(p['speed'] * 360)}:s=1.4"),
+    "trails": ({"strength": (0.6, 0, 1)}, lambda p: f"lagfun=decay={f(0.8 + p['strength'] * 0.18)}"),
+    "heat": ({}, lambda p: "hue=s=0,pseudocolor=preset=turbo"),
 }
-SPECIAL = {"flash": {"strength": (0.8, 0, 1)}, "glitch": {"strength": (0.5, 0, 1)},
+SPECIAL = {"ghost": {"strength": (0.6, 0, 1)}, "flash": {"strength": (0.8, 0, 1)}, "glitch": {"strength": (0.5, 0, 1)},
            "vhs": {"strength": (0.5, 0, 1)}, "glow": {"strength": (0.5, 0, 1)},
            "shake": {"strength": (0.5, 0, 1)}, "lut": {}, "hide": {"strength": (0.6, 0, 1)},
-           "spotlight": {"strength": (0.6, 0, 1)}}
-EXTRA = {"lut": {"file"}, "hide": {"area", "mode", "path"}, "spotlight": {"area"}}
+           "spotlight": {"strength": (0.6, 0, 1)}, "duotone": {"strength": (1, 0, 1)}, "comic": {"strength": (0.6, 0, 1)},
+           "neon_edges": {"strength": (0.8, 0, 1)}, "mirror_halves": {}, "mirror_four": {}, "split_screen": {"count": (2, 2, 4)},
+           "color_splash": {"similarity": (0.35, 0.05, 0.9)}, "frame": {"size": (0.03, 0.002, 0.2)}, "pulse": {"strength": (0.35, 0, 1), "bpm": (120, 30, 170)},
+           "film": {"strength": (0.6, 0, 1)}, "sketch": {}, "emboss": {}, "oil": {"strength": (0.5, 0, 1)}, "handheld": {}, "night_vision": {}, "blueprint": {},
+           "swap_colors": {}, "strobe": {"strength": (0.7, 0, 1)}, "light_leak": {"strength": (0.6, 0, 1)}, "disco": {"strength": (0.6, 0, 1)},
+           "wobble": {"strength": (0.4, 0, 1)}, "zoom_echo": {"strength": (0.5, 0, 1)}, "pop_art": {}, "drift_colors": {"strength": (0.5, 0, 1)},
+           "dream": {"strength": (0.6, 0, 1)}, "tilt_shift": {"strength": (0.6, 0, 1)}}
+EXTRA = {"lut": {"file"}, "hide": {"area", "mode", "path"}, "spotlight": {"area"}, "duotone": {"dark", "light"}, "neon_edges": {"color"},
+         "color_splash": {"color"}, "frame": {"color"}}
+COLORS = {"dark": "#2A0B5E", "light": "#2BE3D2", "color": "#2BE3D2"}
 
 
 def check_effects(raw, length, where):
@@ -156,7 +170,7 @@ def check_effects(raw, length, where):
         spot = f"{where}, Effekt {i}"
         kind = e.get("type") if isinstance(e, dict) else None
         if kind not in SIMPLE and kind not in SPECIAL:
-            raise Fehler(f"{spot}: type {kind!r} gibt es nicht. Moeglich: "
+            raise Fehler(f"{spot}: type {kind!r} gibt es nicht. Möglich: "
                          + ", ".join(sorted({*SIMPLE, *SPECIAL})))
         fields = SIMPLE[kind][0] if kind in SIMPLE else SPECIAL[kind]
         only(e, {"type", "from", "to", *fields, *EXTRA.get(kind, ())}, spot)
@@ -178,8 +192,20 @@ def check_effects(raw, length, where):
             p["file"] = e.get("file")
             if not p["file"]:
                 raise Fehler(f"{spot}: lut braucht file (.cube).")
+        for name in EXTRA.get(kind, set()) & set(COLORS):
+            p[name] = e.get(name, {"color_splash": "#E02020", "frame": "#FFFFFF"}.get(kind, COLORS[name]))
+            color(p[name], spot)
         out.append(p)
     return out
+
+
+def rgb(text):
+    return [int(text[k:k + 2], 16) / 255 for k in (1, 3, 5)]
+
+
+def over(t, on, make, final=""):
+    """Bild verdoppeln, eine Fassung umbauen und deckend auflegen, damit from und to gelten."""
+    return f"split[{t}a][{t}b];[{t}b]{make}[{t}z];[{t}a][{t}z]overlay=0:0{on}{final}"
 
 
 def effect_chain(effects, w, h, tag, lut_name=None):
@@ -235,6 +261,98 @@ def effect_chain(effects, w, h, tag, lut_name=None):
             px, py = box.split(":")[2:]
             chain.append(f"split[{t}a][{t}b];[{t}a]eq=brightness=-{f(e['strength'] * 0.5)}:saturation=0.6{on}[{t}d];"
                          f"[{t}b]crop={box}[{t}c];[{t}d][{t}c]overlay={px}:{py}")
+        elif kind == "ghost":
+            k = 2 + round(e["strength"] * 8)
+            chain.append(over(t, on, f"tmix=frames={k}:weights='{' '.join(['1'] * k)}'"))
+        elif kind == "duotone":
+            a, b = rgb(e["dark"]), rgb(e["light"])
+            lines = ":".join(f"{c}='0/{f(a[i])} 1/{f(b[i])}'" for i, c in enumerate("rgb"))
+            make = f"hue=s=0,format=gbrp,curves={lines},format=yuva420p,colorchannelmixer=aa={f(e['strength'])}"
+            chain.append(over(t, on, make) + ",format=yuv420p")
+        elif kind == "comic":
+            low = 0.16 - 0.1 * e["strength"]
+            chain.append(over(t, on, f"bilateral=sigmaS=4:sigmaR=0.14,lutyuv=y=floor(val/28)*28+14,eq=saturation=1.6[{t}k];[{t}k]split[{t}m][{t}n];"
+                                     f"[{t}n]edgedetect=low={f(low)}:high={f(low * 2.4)}:mode=wires,format=gray,negate,format=yuv420p[{t}o];"
+                                     f"[{t}m][{t}o]blend=c0_mode=multiply:c1_mode=normal:c1_opacity=1:c2_mode=normal:c2_opacity=1:c0_opacity=1"))
+        elif kind == "neon_edges":
+            r, g, b = rgb(e["color"])
+            chain.append(over(t, on, f"split[{t}m][{t}n];[{t}m]eq=brightness=-{f(0.05 + 0.2 * e['strength'])}:contrast=0.8:saturation=0.9,format=gbrp[{t}o];"
+                                     f"[{t}n]edgedetect=low=0.06:high=0.16:mode=wires,format=gbrp,colorchannelmixer={f(r)}:0:0:0:0:{f(g)}:0:0:0:0:{f(b)},"
+                                     f"split[{t}p][{t}q];[{t}q]gblur=sigma={f(h * 0.008)},eq=contrast=1.6:brightness=0.12,format=gbrp[{t}r];[{t}p][{t}r]blend=all_mode=screen[{t}s];"
+                                     f"[{t}o][{t}s]blend=all_mode=screen,format=yuv420p"))
+        elif kind == "mirror_halves":
+            chain.append(over(t, on, f"crop=iw/2:ih:0:0,split[{t}m][{t}n];[{t}n]hflip[{t}o];[{t}m][{t}o]hstack"))
+        elif kind == "mirror_four":
+            chain.append(over(t, on, f"scale=iw/2:ih/2,split[{t}m][{t}n];[{t}n]hflip[{t}o];[{t}m][{t}o]hstack,split[{t}p][{t}q];[{t}q]vflip[{t}r];[{t}p][{t}r]vstack"))
+        elif kind == "split_screen":
+            k = round(e["count"])
+            row = "".join(f"[{t}r{i}]" for i in range(k))
+            col = "".join(f"[{t}c{i}]" for i in range(k))
+            chain.append(over(t, on, f"scale={w // k // 2 * 2}:{h // k // 2 * 2},split={k}{row};{row}hstack={k},split={k}{col};{col}vstack={k},scale={w}:{h}"))
+        elif kind == "color_splash":
+            chain.append(f"format=gbrp,colorhold=color=0x{e['color'][1:]}:similarity={f(e['similarity'])}:blend=0.08{on},format=yuv420p")
+        elif kind == "frame":
+            chain.append(f"drawbox=x=0:y=0:w=iw:h=ih:t={max(2, round(e['size'] * h))}:c=0x{e['color'][1:]}{on}")
+        elif kind == "pulse":
+            # sanft an- und abschwellen, nie hart blitzen
+            chain.append(f"eq=brightness='if({when},{f(e['strength'] * 0.35)}*pow(0.5+0.5*cos(2*PI*(t-{f(e['from'])})*{f(e['bpm'] / 60)}),4),0)':eval=frame")
+        elif kind == "film":
+            s = e["strength"]
+            chain.append(f"colorchannelmixer=.45:.65:.15:0:.38:.6:.13:0:.3:.48:.11{on},noise=alls={round(12 + 26 * s)}:allf=t{on},vignette=angle={f(0.4 + 0.5 * s)}{on},"
+                         f"eq=brightness='if({when},{f(0.05 * s)}*sin(t*41)*sin(t*17),0)':contrast=1.08:eval=frame,"
+                         f"drawbox=x='iw*(0.2+0.6*abs(sin(floor(t*7)*12.9)))':y=0:w=2:h=ih:c=white@{f(0.35 * s)}:t=fill:enable='{when}*lt(mod(t,0.9),0.35)'")
+        elif kind == "dream":
+            chain.append(over(t, on, f"split[{t}m][{t}n];[{t}n]gblur=sigma={f(h * 0.02 * (0.4 + e['strength']))},eq=brightness=0.06:saturation=1.25,format=gbrp[{t}o];"
+                                     f"[{t}m]format=gbrp[{t}p];[{t}p][{t}o]blend=all_mode=screen:all_opacity={f(0.3 + 0.45 * e['strength'])},format=yuv420p"))
+        elif kind == "sketch":
+            chain.append(over(t, on, "edgedetect=low=0.04:high=0.12:mode=wires,format=gray,negate,eq=brightness=-0.03,format=yuv420p"))
+        elif kind == "emboss":
+            chain.append(over(t, on, "format=gray,convolution='-2 -1 0 -1 1 1 0 1 2':0rdiv=1:0bias=40,format=yuv420p"))
+        elif kind == "oil":
+            k = 1 + round(e["strength"] * h / 270)
+            chain.append(over(t, on, f"scale={w // 4 * 2}:{h // 4 * 2},median=radius={k},eq=saturation=1.35:contrast=1.08,unsharp=5:5:1.2,scale={w}:{h}"))
+        elif kind == "handheld":  # alte Handkonsole: grobe Punkte, vier Gruentoene
+            small = f"scale={max(2, round(160 * w / h / 1.6) // 2 * 2)}:144:flags=area" if w >= h else f"scale=144:{round(144 * h / w) // 2 * 2}:flags=area"
+            green = "format=gray,eq=contrast=1.25,lutyuv=y='floor(val/64)*85',format=gbrp,curves=r='0/0.06 0.33/0.19 0.67/0.55 1/0.61':g='0/0.22 0.33/0.38 0.67/0.67 1/0.74':b='0/0.06 0.33/0.19 0.67/0.06 1/0.06'"
+            chain.append(over(t, on, f"{small},{green},scale={w}:{h}:flags=neighbor,format=yuv420p"))
+        elif kind == "night_vision":
+            chain.append(over(t, on, "hue=s=0,eq=gamma=1.7:contrast=1.2,format=gbrp,curves=r='0/0 1/0.35':g='0/0.05 1/1':b='0/0 1/0.35',format=yuv420p,noise=alls=26:allf=t,vignette=angle=0.8"))
+        elif kind == "blueprint":
+            chain.append(over(t, on, "edgedetect=low=0.05:high=0.13:mode=wires,format=gray,format=gbrp,curves=r='0/0.05 1/0.95':g='0/0.2 1/1':b='0/0.5 1/1',"
+                                     f"drawgrid=w={h // 12}:h={h // 12}:t=1:c=white@0.14,format=yuv420p"))
+        elif kind == "swap_colors":
+            chain.append(over(t, on, "colorchannelmixer=0:1:0:0:0:0:1:0:1:0:0,format=yuv420p"))
+        elif kind == "strobe":  # hoechstens 2,5 Wechsel je Sekunde, schneller ist fuer manche Menschen gefaehrlich
+            chain.append(f"eq=brightness='if({when}*lt(mod(t-{f(e['from'])},0.4),0.2),-{f(e['strength'] * 0.55)},0)':eval=frame")
+        elif kind in ("light_leak", "disco"):
+            cols = "c0=black:c1=0xFF6A1F:c2=black:c3=0xFFB347" if kind == "light_leak" else "c0=0xFF2D95:c1=0x2B5BFF:c2=0x19E3C2:c3=0x9B30FF"
+            x0, x1 = (0, w // 8) if kind == "light_leak" else (0, w // 16)
+            pace = 0.012 if kind == "light_leak" else 0.03
+            chain.append(f"format=gbrp,split[{t}a][{t}b];gradients=s={w // 8}x{h // 8}:{cols}:nb_colors=4:x0={x0}:y0=0:x1={x1}:y1={h // 8}:speed={pace}:seed=7:rate=30,"
+                         f"gblur=sigma=6,scale={w}:{h},format=gbrp[{t}g];[{t}b][{t}g]blend=all_mode={'screen' if kind == 'light_leak' else 'overlay'}:"
+                         f"all_opacity={f(e['strength'])}:shortest=1[{t}z];[{t}a][{t}z]overlay=0:0:format=gbrp{on},format=yuv420p")
+        elif kind == "wobble":
+            a = 0.01 + 0.045 * e["strength"]
+            z = 1 + 1.9 * a * max(w / h, h / w)
+            chain.append(over(t, on, f"rotate=a='{f(a)}*sin(t*2.1)':bilinear=1,scale={round(w * z) // 2 * 2}:{round(h * z) // 2 * 2},crop={w}:{h}"))
+        elif kind == "zoom_echo":
+            big = [f"[{t}{x}]scale={round(w * z) // 2 * 2}:{round(h * z) // 2 * 2},crop={w}:{h},format=yuva420p,colorchannelmixer=aa={f(o * e['strength'])}[{t}{x}{x}]"
+                   for x, z, o in (("n", 1.09, 0.8), ("o", 1.2, 0.55))]
+            chain.append(over(t, on, f"split=3[{t}m][{t}n][{t}o];{big[0]};{big[1]};[{t}m][{t}nn]overlay=0:0[{t}p];[{t}p][{t}oo]overlay=0:0"))
+        elif kind == "pop_art":
+            cell = f"{w // 4 * 2}:{h // 4 * 2}"
+            tiles = ";".join(f"[{t}{x}]hue=h={turn}:s=2,eq=contrast=1.3[{t}{x}{x}]" for x, turn in zip("mnop", (0, 80, 170, 260)))
+            chain.append(over(t, on, f"scale={cell},lutyuv=y=floor(val/50)*50+22,split=4[{t}m][{t}n][{t}o][{t}p];{tiles};[{t}mm][{t}nn]hstack[{t}q];[{t}oo][{t}pp]hstack[{t}r];"
+                                     f"[{t}q][{t}r]vstack,scale={w}:{h}"))
+        elif kind == "drift_colors":
+            k = max(2, round(e["strength"] * w * 0.012))
+            chain.append(over(t, on, f"split[{t}m][{t}n];[{t}m]format=gbrp,lutrgb=g=0:b=0,pad={w + 2 * k}:{h}:{k}:0[{t}o];[{t}o]crop={w}:{h}:x='{k}+{k}*sin(t*3)':y=0[{t}p];"
+                                     f"[{t}n]format=gbrp,lutrgb=r=0[{t}q];[{t}q][{t}p]blend=all_mode=addition,format=yuv420p"))
+        elif kind == "tilt_shift":
+            band = f"{w}:{h // 3 // 2 * 2}:0:{h // 3 // 2 * 2}"
+            chain.append(over(t, on, f"split[{t}m][{t}n];[{t}m]gblur=sigma={f(h * 0.012 * (0.4 + e['strength']))},eq=saturation=1.35[{t}o];"
+                                     f"[{t}n]eq=saturation=1.35,crop={band},format=yuva420p,geq=lum='lum(X,Y)':cb='cb(X,Y)':cr='cr(X,Y)':"
+                                     f"a='255*clip(min(Y,H-Y)/(H*0.3),0,1)'[{t}p];[{t}o][{t}p]overlay=0:{h // 3 // 2 * 2}"))
     return ",".join(chain)
 
 
@@ -271,7 +389,7 @@ def sound_chain(raw, where):
         spot = f"{where}, Ton-Effekt {i}"
         kind = e.get("type") if isinstance(e, dict) else None
         if kind not in SOUND_FX:
-            raise Fehler(f"{spot}: type {kind!r} gibt es nicht. Moeglich: {', '.join(sorted(SOUND_FX))}")
+            raise Fehler(f"{spot}: type {kind!r} gibt es nicht. Möglich: {', '.join(sorted(SOUND_FX))}")
         fields, make = SOUND_FX[kind]
         only(e, {"type", *fields}, spot)
         out.append(make({n: number(e.get(n, d), f"{spot}: {n}", lo, hi) for n, (d, lo, hi) in fields.items()}))

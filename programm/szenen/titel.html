@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Titel</title>
+<script type="application/json" id="vorlage">{"reihe": 1, "name": "Titel", "fuer": "Anfang eines Videos, großer Auftritt", "dauer": 4, "felder": {"titel": {"name": "Titel", "art": "text", "wert": "Das härteste Rennen"}, "unter": {"name": "Unterzeile", "art": "text", "wert": "Runde 1 von 10"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund)}
+.bahn{position:absolute;left:-30%;width:160%;height:26%;rotate:-11deg;background:var(--farbe)}
+.b1{top:-12%;background:var(--farbe2)}.b2{top:19%;height:62%;background:var(--farbe)}.b3{top:86%;background:var(--farbe2)}
+.box{position:absolute;inset:25% 9%;display:flex;align-items:center;justify-content:center;rotate:-11deg}
+h1{font:800 20vmin/.98 Unbounded;letter-spacing:-.05em;color:var(--grund);text-align:center;max-width:100%}
+p{position:absolute;left:0;right:0;bottom:9%;text-align:center;font:650 5vmin/1.2 Figtree}
+p span{background:var(--schrift);color:var(--grund);padding:.25em .8em;display:inline-block;border-radius:.3em}</style></head>
+<body><div class="bahn b1"></div><div class="bahn b2"></div><div class="bahn b3"></div><div class="box"><h1 id="h"></h1></div><p><span id="u"></span></p>
+<script>
+const D = S.daten;
+const h = document.getElementById("h"), u = document.getElementById("u"); h.textContent = D.titel; u.textContent = D.unter; u.hidden = !D.unter;
+S.passend(h, 24); const fertig = S.worte(h, { art: "knall", ab: .45, abstand: .16, dauer: .32, kurve: "stoss" });
+S.rein(".b2", { art: "links", ab: .05, dauer: .55 }); S.rein(".b1", { art: "rechts", ab: .18, dauer: .6 }); S.rein(".b3", { art: "rechts", ab: .26, dauer: .6 }); S.rein(u, { art: "auf", ab: fertig + .1, dauer: .45, kurve: "stoss" });
+S.bild(t => { document.querySelector(".box").style.scale = 1 + t * .012; const go = S.weg(t, S.dauer - .45, .45, 0, 1, "rein"); document.body.style.transform = `translateX(${-130 * go}vw) skewX(${-12 * go}deg)`; });
+S.ton("whoosh", .02); S.ton("hit", .5, -10); S.ton("pop", fertig + .1, -14); S.ton("whoosh", S.dauer - .5, -14);
+</script></body></html>

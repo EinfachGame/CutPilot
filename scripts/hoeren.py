@@ -76,7 +76,7 @@ def listen(video, python, track=0):
     if track >= info["audio_tracks"]:
         raise Fehler("Dieses Video hat keine passende Tonspur.")
     if not ready(python):
-        raise Fehler("Die Geraeusch-Erkennung ist nicht installiert (einrichten --ton).")
+        raise Fehler("Die Geräusch-Erkennung ist nicht installiert (einrichten --ton).")
     with tempfile.TemporaryDirectory() as tmp:
         wav, ask, answer = (Path(tmp) / n for n in ("ton.wav", "auftrag.json", "ergebnis.json"))
         ffmpeg("-i", Path(video).resolve(), "-map", f"0:a:{track}", "-af", "aresample=async=1:first_pts=0",
@@ -136,7 +136,7 @@ def hearing_test(plan, words, transcribe):
     """Vergleicht, was gesagt werden soll, mit dem, was im fertigen Video zu verstehen ist."""
     want = [w for w in words if bare(w["w"])]
     if not want:
-        raise Fehler("In diesem Plan wird nichts Erkanntes gesprochen. Zuerst text ausfuehren.")
+        raise Fehler("In diesem Plan wird nichts Erkanntes gesprochen. Zuerst text ausführen.")
     got = [bare(w["w"]) for w in transcribe(plan["output"])]
     a = [bare(w["w"]) for w in want]
     match = difflib.SequenceMatcher(None, a, got, autojunk=False)

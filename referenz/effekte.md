@@ -65,10 +65,22 @@ Im Abschnitt oder fürs ganze Video. `{"type":"flash","from":1.2,"to":1.5,"stren
 | `lut` | `file`: Farb-Look als `.cube` |
 | `black_white`, `sepia`, `invert`, `mirror`, `upside_down` | keine |
 | `blur`, `pixelate`, `sharpen`, `denoise`, `grain`, `vignette`, `glow`, `vhs`, `glitch`, `rgb_split`, `flash`, `shake` | `strength` 0 bis 1 |
+| `posterize` | `levels` 3 bis 16, wenige Farbstufen |
+| `duotone` | `dark`, `light` als Farben, `strength` |
+| `color_splash` | `color` bleibt bunt, der Rest wird grau, `similarity` |
+| `neon_edges` | leuchtende Kanten, `color`, `strength` |
+| `frame` | Rahmen, `color`, `size` |
+| `split_screen` | `count` 2 bis 4, Bild mehrfach |
+| `pulse` | sanftes Pulsieren, `bpm`, `strength` |
+| `rainbow` | `speed` |
+| `scanlines`, `ghost` (Nachbild), `trails` (Lichtspuren), `comic`, `oil`, `film` (alter Film), `dream`, `tilt_shift`, `light_leak`, `disco`, `wobble`, `zoom_echo`, `drift_colors`, `strobe` | `strength` 0 bis 1 |
+| `mirror_halves`, `mirror_four`, `pop_art`, `sketch`, `emboss`, `blueprint`, `heat`, `night_vision`, `handheld`, `swap_colors` | keine |
 | `fisheye` | `strength` -1 bis 1 |
 | `cinema_bars` | `size`, Höhe der schwarzen Balken |
 | `hide` | `area` verdecken, `mode`: `blur`, `pixelate`, `black`; `path` für bewegte Bereiche |
 | `spotlight` | `area` bleibt hell, der Rest wird dunkel |
+
+Geschmackvolle Mischungen davon: `vorlagen filter`, `vorlagen effekte`. Kräftige Effekte nur kurz mit `from` und `to`, ein Filter gilt am besten für alle Abschnitte über `effects` im Plan.
 
 `hide` wirkt vor dem Zoom. Für Passwörter und Adressen `black` nehmen, Unschärfe kann man manchmal zurückrechnen. Danach mit `bilder` jede Stelle prüfen, an der sich etwas bewegt.
 
@@ -128,7 +140,7 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 { "file": "ton/sprecher.mp3", "at": 12, "duck": true, "captions": true }
 ```
 
-- Eingebaute Soundeffekte ohne Datei: `"file": "sfx:whoosh"`. Es gibt `whoosh`, `whoosh_long`, `pop`, `click`, `ding`, `boom`, `hit`, `riser` (2 s, endet auf dem Höhepunkt), `success`, `fail`, `error`, `glitch`, `shutter`, `tick`.
+- Eingebaute Soundeffekte ohne Datei: `"file": "sfx:whoosh"`. Es gibt `whoosh`, `whoosh_long`, `pop`, `click`, `ding`, `boom`, `hit`, `riser` (2 s, endet auf dem Höhepunkt), `success`, `fail`, `error`, `glitch`, `shutter`, `tick`, `coin`, `levelup`, `laser`, `jump`, `powerdown`, `heartbeat`, `drumroll`, `bassdrop`, `sparkle`, `swipe`, `typing`, `alarm`, `rewind`, `whistle`, `notification`, `explosion`.
 - `duck: true` macht alles andere leiser, solange der Sound läuft.
 - `start`, `duration`, `speed`, `fade_in`, `fade_out`, `audio_effects`, `track`.
 - Ton soll vor oder nach dem Bild wechseln: Abschnitt mit `mute`, den Ton aus derselben Videodatei als `sounds` mit `start` und früherem `at` legen.

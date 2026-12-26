@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Countdown</title>
+<script type="application/json" id="vorlage">{"reihe": 3, "name": "Countdown", "fuer": "Spannung vor einem Moment", "dauer": 4, "felder": {"von": {"name": "Start bei", "art": "zahl", "wert": 3, "min": 2, "max": 10}, "ende": {"name": "Am Ende", "art": "text", "wert": "LOS!"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund);display:grid;place-items:center}svg{position:absolute;width:88vmin;height:88vmin;transform:rotate(-90deg)}circle{fill:none;stroke-width:5}
+.g{stroke:color-mix(in oklab,var(--grund),var(--schrift) 14%)}.r{stroke:var(--farbe);stroke-dasharray:100;stroke-linecap:round}
+#z{font:900 52vmin/1 Unbounded;letter-spacing:-.06em;position:relative;font-variant-numeric:tabular-nums}#blitz{position:fixed;inset:0;background:var(--farbe);opacity:0}</style></head>
+<body><div id="blitz"></div><svg viewBox="0 0 100 100"><circle class="g" cx="50" cy="50" r="46"/><circle class="r" cx="50" cy="50" r="46" pathLength="100"/></svg><div id="z"></div>
+<script>
+const D = S.daten;
+const n = Math.round(D.von), je = S.dauer / (n + 1), z = document.getElementById("z"), r = document.querySelector(".r");
+for (let i = 0; i < n; i++) S.ton("tick", i * je, -6); S.ton("boom", n * je, -6); S.ton("success", n * je + .05, -14);
+S.bild(t => { const i = Math.min(n, Math.floor(t / je + 1e-6)), p = Math.min(1, t / je - i), last = i === n; z.textContent = last ? D.ende : n - i;
+  z.style.transform = `scale(${last ? S.weg(p * je, 0, .4, 2.2, 1, "stoss") : S.weg(p, 0, .3, 1.7, 1) * (1 - .12 * p)})`; z.style.opacity = last ? 1 : 1 - S.weg(p, .8, .2, 0, 1, "gleich"); if (last) { z.style.fontSize = Math.min(52, 130 / Math.max(2.4, D.ende.length)) * Math.min(1.4, S.breite / Math.min(S.breite, S.hoehe)) + "vmin"; z.style.color = "var(--grund)"; }
+  r.style.strokeDashoffset = last ? 100 : p * 100; document.querySelector("svg").style.opacity = last ? 0 : 1; document.getElementById("blitz").style.opacity = last ? 1 : 0; });
+</script></body></html>

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Bauchbinde</title>
+<script type="application/json" id="vorlage">{"reihe": 10, "name": "Bauchbinde", "fuer": "Name oder Info unten im Bild, liegt über dem Video", "dauer": 4, "durchsichtig": true, "felder": {"titel": {"name": "Oben", "art": "text", "wert": "EinfachGame"}, "unter": {"name": "Unten", "art": "text", "wert": "versucht es zum 14. Mal"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>.w{position:absolute;left:5vmin;bottom:10vmin;overflow:hidden;padding:1vmin}.hoch .w{bottom:24vh}.a,.b{display:table;padding:.32em .8em;white-space:nowrap}.a{font:800 7vmin/1.1 Unbounded;letter-spacing:-.04em;background:var(--farbe);color:var(--grund);border-radius:.18em}.b{font:650 4.4vmin/1.1 Figtree;background:var(--farbe2);margin:.35em 0 0 .8em;border-radius:.25em}</style></head>
+<body><div class="w"><div class="a" id="a"></div><div class="b" id="b"></div></div>
+<script>
+const D = S.daten;
+document.getElementById("a").textContent = D.titel; const b = document.getElementById("b"); b.textContent = D.unter; b.hidden = !D.unter;
+S.bild(t => { const k = (ab, z) => `translateX(${S.weg(t, ab, .55, -115, 0) - S.weg(t, S.dauer - .45 + z, .4, 0, 115, "rein")}%)`; document.getElementById("a").style.transform = k(0, .05); b.style.transform = k(.15, 0); }); S.ton("whoosh", 0, -15);
+</script></body></html>

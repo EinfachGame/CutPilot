@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Schritte</title>
+<script type="application/json" id="vorlage">{"reihe": 7, "name": "Schritte", "fuer": "Etwas der Reihe nach erklären", "dauer": 8, "felder": {"titel": {"name": "Titel", "art": "text", "wert": "So geht der Trick"}, "punkte": {"name": "Schritte", "art": "liste", "wert": ["Anlauf nehmen", "In der Kurve driften", "Beim Funken loslassen"]}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund);padding:7vmin 8vmin;display:flex;flex-direction:column;gap:4vmin}h1{font:750 7.4vmin/1.1 Unbounded;letter-spacing:-.04em}#l{flex:1;display:flex;flex-direction:column;justify-content:space-evenly;position:relative}
+.z{display:flex;align-items:center;gap:4.5vmin;font:650 6.4vmin/1.12 Figtree;position:relative}.z b{flex:none;width:13vmin;height:13vmin;border-radius:50%;display:grid;place-items:center;font:850 6vmin/1 Unbounded;background:var(--farbe2);z-index:1}
+#s{position:absolute;left:5.6vmin;width:1.8vmin;background:var(--farbe);border-radius:1vmin;transform-origin:50% 0}</style></head>
+<body><h1 id="h"></h1><div id="l"><div id="s"></div></div>
+<script>
+const D = S.daten;
+document.getElementById("h").textContent = D.titel; S.rein("#h", { dauer: .5 }); const l = document.getElementById("l"), p = D.punkte.slice(0, 6), je = (S.dauer - 1.6) / p.length, zs = p.map((x, i) => { const z = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"); z.className = "z"; b.textContent = i + 1; s.textContent = x; z.append(b, s); l.append(z); const ab = .6 + i * je; S.rein(b, { art: "auf", ab, dauer: .4, kurve: "stoss" }); S.worte(s, { ab: ab + .15, abstand: .06, dauer: .45 }); S.ton("pop", ab, -11); return [z, b, ab]; });
+const m = z => z.offsetTop + z.offsetHeight / 2, s = document.getElementById("s"); 
+S.bild(t => { s.style.top = m(zs[0][0]) + "px"; s.style.height = m(zs.at(-1)[0]) - m(zs[0][0]) + "px"; let k = 0; zs.forEach(([, b, ab], i) => { if (i) k = Math.max(k, S.weg(t, ab - .35, .4, (i - 1) / (zs.length - 1), i / (zs.length - 1), "beides") * (t > ab - .35)); const on = t >= ab && (i === zs.length - 1 || t < zs[i + 1][2]); b.style.background = on ? "var(--farbe)" : ""; b.style.color = on ? "var(--grund)" : ""; }); s.style.transform = `scaleY(${k})`; });
+</script></body></html>

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>3-say</title><style>
+body{perspective:150vmin}#p{position:absolute;left:50%;top:50%;width:150vmin;margin:-46vmin -75vmin;border-radius:2vmin;box-shadow:0 6vmin 14vmin #0009}
+#b{position:absolute;right:5%;bottom:11%;background:var(--farbe2);font:650 6.2vmin/1.25 Figtree;padding:3vmin 4.5vmin;border-radius:4vmin 4vmin 1vmin 4vmin;max-width:74vmin;min-height:7.7vmin;z-index:3}#b i{display:inline-block;width:.5vmin;height:1em;background:#fff;vertical-align:-.15em;margin-left:.6vmin}
+h1{position:absolute;left:5%;top:8%;font:850 13vmin/1 Unbounded;letter-spacing:-.05em;z-index:3;background:var(--grund);padding:.12em .3em .16em;border-radius:.12em}
+</style></head>
+<body><img id="p" src="programm.jpg"><h1 id="h">Just say it.</h1><div id="b"><span id="t"></span><i id="c"></i></div>
+<script>
+S.worte("#h", { art: "hoch", ab: .15, abstand: .09, dauer: .5 }); S.rein("#h", { art: "links", ab: 0, dauer: .45 }); S.ton("whoosh", 0, -12);
+const text = "Keep the funniest moments and zoom in when I get scared."; S.rein("#b", { art: "auf", ab: .5, dauer: .4, kurve: "stoss" }); document.getElementById("b").style.transformOrigin = "100% 100%"; S.ton("pop", .5, -12); S.ton("typing", .85, -12); S.ton("typing", 1.8, -12);
+S.bild(t => { document.getElementById("p").style.transform = `rotateY(${S.weg(t, 0, 4, 24, 9, "gleich")}deg) rotateX(${S.weg(t, 0, 4, 12, 5, "gleich")}deg) translateZ(${S.weg(t, 0, .9, -70, 0) + t * 5}vmin)`; document.getElementById("t").textContent = text.slice(0, Math.round(S.weg(t, .85, 1.95, 0, text.length, "gleich"))); document.getElementById("c").style.opacity = t % .5 < .3 ? 1 : 0; });
+</script></body></html>

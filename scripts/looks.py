@@ -19,7 +19,7 @@ def look_files():
 def get_look(name):
     files = look_files()
     if name not in files:
-        raise Fehler(f"Den Look {name!r} gibt es nicht. Moeglich: {', '.join(files)}")
+        raise Fehler(f"Den Look {name!r} gibt es nicht. Möglich: {', '.join(files)}")
     look = load(files[name])
     only(look, {"beschreibung", "caption_style", "text_style", "effects", "music_volume_db", "moment", "outro"},
          f"Look {name}")
@@ -81,14 +81,14 @@ def expand(raw):
             seg.pop("moments")
             continue
         if "camera" in seg:
-            raise Fehler(f"Abschnitt {n}: entweder camera oder moments benutzen. Fuer einen festen groesseren Ausschnitt zoom, x und y nehmen, das geht mit moments zusammen.")
+            raise Fehler(f"Abschnitt {n}: entweder camera oder moments benutzen. Für einen festen groesseren Ausschnitt zoom, x und y nehmen, das geht mit moments zusammen.")
         for i, m in enumerate(seg.pop("moments"), 1):
             moment(seg, m, n, i, look, texts, sounds)
         keys = seg.pop("_keys", [])
         # der Anfangspunkt eines Moments entfaellt, wenn er auf dem Ende des vorigen liegt
         clean = [k for a, k in zip([None, *keys], keys) if a is None or k["t"] > a["t"] + 1e-6]
         if len(clean) != len(keys) and any(b["t"] < a["t"] - 1e-6 for a, b in zip(keys, keys[1:])):
-            raise Fehler(f"Abschnitt {n}: zwei Momente ueberschneiden sich.")
+            raise Fehler(f"Abschnitt {n}: zwei Momente überschneiden sich.")
         seg["camera"] = clean
     if raw.get("outro"):
         o = {"text": raw["outro"]} if isinstance(raw["outro"], str) else raw["outro"]

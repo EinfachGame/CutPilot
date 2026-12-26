@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Teilchen</title>
+<script type="application/json" id="vorlage">{"reihe": 20, "name": "Teilchen", "fuer": "Konfetti, Schnee und mehr über dem Video", "dauer": 4, "durchsichtig": true, "felder": {"art": {"name": "Art", "art": "wahl", "wert": "konfetti", "wahl": [["konfetti", "Konfetti"], ["schnee", "Schnee"], ["funken", "Funken"], ["regen", "Regen"], ["herzen", "Herzen"], ["lichter", "Lichter"], ["sterne", "Sternenflug"], ["blasen", "Blasen"]]}, "menge": {"name": "Menge", "art": "zahl", "wert": 1, "min": 0.2, "max": 3}}}</script>
+<style></style></head>
+<body>
+<script>
+const D = S.daten;
+S.teilchen(D.art, { menge: +D.menge || 1 }); if (D.art === "konfetti") { S.ton("pop", 0, -8); }
+S.bild(t => { document.body.style.opacity = Math.min(1, D.art === "konfetti" ? 1 : t * 3, (S.dauer - t) * 2.5); });
+</script></body></html>

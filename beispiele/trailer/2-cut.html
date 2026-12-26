@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>2-cut</title><style>
+.c{position:absolute;border-radius:1.4vmin;background:url(kacheln.jpg);background-size:500% 500%}
+#s{position:absolute;left:0;top:50%;height:22vmin;margin-top:-1vmin;display:flex}#s .c{position:relative;height:22vmin;flex:none;margin-right:.5vmin}#s .c.weg{filter:grayscale(1) brightness(.45)}
+#k{position:absolute;top:calc(50% - 7vmin);height:34vmin;width:.9vmin;border-radius:1vmin;background:#fff;left:50%;z-index:4}#k::before{content:"";position:absolute;left:-2.3vmin;top:-1vmin;border:2.8vmin solid transparent;border-top-color:#fff}
+h1{position:absolute;left:7%;top:13%;font:850 17vmin/1 Unbounded;letter-spacing:-.05em}
+</style></head>
+<body><h1 id="h">Claude cuts it.</h1><div id="s"></div><div id="k"></div>
+<script>
+S.worte("#h", { art: "knall", ab: .1, abstand: .16, dauer: .3, kurve: "stoss" }); S.ton("hit", .1, -10); S.ton("hit", .26, -12); S.ton("hit", .42, -10);
+const s = document.getElementById("s"), W = [38, 16, 30, 22, 44, 14, 34, 20, 40, 18, 36, 24, 40, 30], bad = [1, 3, 5, 7, 9, 11]; let x = 0;
+const cs = W.map((w, i) => { const c = document.createElement("div"); c.className = "c"; c.style.width = w + "vmin"; c.style.backgroundPosition = `${i * 2 % 5 * 25}% ${i * 3 % 5 * 25}%`; s.append(c); const at = x; x += w + .5; return [c, w, at]; });
+// Die Leiste laeuft unter dem Abspielkopf durch, schlechte Stellen fallen heraus und die Luecke schliesst sich
+const hits = bad.map((b, k) => .75 + k * .4); hits.forEach((h, i) => { S.ton("click", h, -7); S.ton("swipe", h + .05, -18); });
+S.bild(t => { const run = 20 + t * 34; let shift = 0; cs.forEach(([c, w, at], i) => { const k = bad.indexOf(i), h = hits[k]; if (k >= 0 && t > h) { c.classList.add("weg"); const p = S.weg(t, h + .05, .7, 0, 1, "rein"), q = S.weg(t, h + .12, .35, 0, 1, "beides"); c.style.transform = `translateY(${p * 90}vmin) rotate(${p * (k % 2 ? 30 : -26)}deg)`; c.style.marginRight = `${.5 - (w + .5) * q}vmin`; c.style.zIndex = 3; } }); s.style.transform = `translateX(${40 - run}vmin)`; document.getElementById("k").style.scale = hits.some(h => t > h && t < h + .1) ? "1.7 1.08" : "1"; });
+</script></body></html>

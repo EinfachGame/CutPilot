@@ -5,6 +5,7 @@ Aufruf: python3 tests/test_alles.py
 """
 import array
 import json
+import os
 import re
 import shutil
 import struct
@@ -21,7 +22,7 @@ import bauen  # noqa: E402
 import effekte as fx  # noqa: E402
 import klang  # noqa: E402
 import looks  # noqa: E402
-from basis import HOME, probe, tool  # noqa: E402
+from basis import HOME, Fehler, probe, tool  # noqa: E402
 
 bad = []
 
@@ -98,7 +99,7 @@ def main(box):
     check(f"{len(fx.SOUND_FX)} Ton-Effekte", lambda: render("ton", [
         clip(2, 3, audio_effects=[{"type": k}]) for k in fx.SOUND_FX]))
     check(f"{len(klang.NAMES)} eingebaute Sounds", lambda: render("sounds", [clip(0, 15)], sounds=[
-        {"file": f"sfx:{n}", "at": i, "volume_db": -6} for i, n in enumerate(klang.NAMES)]))
+        {"file": f"sfx:{n}", "at": i * .45, "volume_db": -6} for i, n in enumerate(klang.NAMES)]))
     check("Tempo, Standbild, rueckwaerts, Foto, Farbe", lambda: render("tempo", [
         clip(0, 4, speed=4), clip(4, 5, speed=.5), clip(5, 6, speed=.5, smooth_slowmo=True),
         {"source": str(video), "start": 6, "freeze": 1}, clip(7, 8, reverse=True), clip(8, 9, stabilize=True),
@@ -159,6 +160,9 @@ def main(box):
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
                                 "--plan", box / "montage.json")["segments"] == 4 and bool(cli("schneiden", box / "montage.json", "--vorschau")))
     check("Programm mit Timeline und Chat", lambda: program(box, video))
+    check("vorlagen: filter, effekte, fahrten, tempo", lambda: presets(box, video))
+    check("szenen und musik", lambda: scenes(box))
+    check("schluessel", lambda: keys(box))
     check("Thumbnail", lambda: (box / "bild.json").write_text(json.dumps({"segments": [
         {"source": str(video), "start": 3, "freeze": .3}], "texts": [{"text": "HA", "segment": 1, "animation": "none"}]}))
         and cli("thumbnail", box / "bild.json", box / "bild.jpg")["size_mb"] < 2)
@@ -506,6 +510,97 @@ print(json.dumps({{"type": "result", "result": "Fertig gekürzt.", "session_id":
             return True if part.status == 206 and len(part.read()) == 10 else "Vorschau laesst sich nicht abspielen"
         finally:
             p.kill()
+
+
+def presets(box, video):
+    """Jede Vorlage muss ein gueltiger Plan sein und sich rechnen lassen."""
+    import bearbeiten
+    import effekte as fx
+    from bauen import TRANSITIONS, read_plan
+    every = json.loads((ROOT / "programm" / "vorlagen.json").read_text("utf-8"))
+    looks = [x for x in every["filter"]] + [x for g in every["effekte"] for x in g["eintraege"]]
+    if len({x["name"] for x in looks}) != len(looks):
+        return "Namen doppelt"
+    for part in ({}, {"from": 0.2, "to": 0.6}):
+        for x in looks:
+            chain = fx.effect_chain(fx.check_effects([{**e, **part} for e in x["effects"]], 1, x["name"]), 320, 180, "p")
+            ff("-f", "lavfi", "-i", "testsrc2=s=320x180:d=1:r=10", "-filter_complex", f"[0:v]format=yuv420p,{chain or 'null'},format=yuv420p[o]", "-map", "[o]", "-f", "null", "-")
+    if any(k not in TRANSITIONS for g in every["uebergaenge"] for k, _ in g["eintraege"]):
+        return "Uebergang unbekannt"
+    plan = {"format": "long", "output": str(box / "vorlage.mp4"), "segments": [{"source": str(video), "start": 0, "end": 4}], "texts": [{"at": 0, "duration": 1, **x["text"]} for x in every["texte"]]}
+
+    def read(p):
+        (box / "vorlage.json").write_text(json.dumps(p), "utf-8")
+        return read_plan(box / "vorlage.json")
+    read(plan)
+    for m in every["bewegung"]:
+        plan["segments"][0]["camera"] = [{"t": k["p"] * 4, **{a: b for a, b in k.items() if a != "p"}} for k in m["camera"]]
+        read(plan)
+    plan["segments"][0].pop("camera")
+    plan["sounds"] = [{"file": "sfx:coin", "segment": 1, "offset": 2}]
+    plan["texts"] = []
+    for m in every["tempo"]:
+        raw = json.loads(json.dumps(plan))
+        bearbeiten.apply(raw, read(json.loads(json.dumps(raw))), {"op": "pace", "n": 0, "parts": m["teile"]})
+        s = raw["segments"]
+        if [a["end"] for a in s[:-1]] != [b["start"] for b in s[1:]] or s[-1]["end"] != 4:
+            return f"Tempo {m['name']}"
+        t, o = raw["sounds"][0], s[raw["sounds"][0]["segment"] - 1]
+        if abs(o["start"] + t["offset"] * o["speed"] - 2) > .02:
+            return f"Tempo {m['name']} verschiebt den Ton"
+        read(raw)
+    raw = json.loads(json.dumps(plan))
+    bearbeiten.apply(raw, read(json.loads(json.dumps(raw))), {"op": "freeze", "n": 0, "t": 1.5, "long": 1})
+    if [s.get("freeze") for s in raw["segments"]] != [None, 1, None] or raw["sounds"][0] != {"file": "sfx:coin", "segment": 3, "offset": .5}:
+        return f"Standbild {raw}"
+    bearbeiten.apply(raw, read(json.loads(json.dumps(raw))), {"op": "everywhere", "values": {"transition": {"type": "fade", "duration": .4}}})
+    if "transition" in raw["segments"][0] or not all(s["transition"]["duration"] <= .4 for s in raw["segments"][1:]):
+        return "Uebergaenge ueberall"
+    read(raw)
+
+
+def scenes(box):
+    """Szenen: jede Vorlage laeuft fehlerfrei, Farbe, Ton, Durchsichtigkeit und Naht stimmen."""
+    from musik import make_music
+    from szene import browsers, film, sheet, templates
+    if not browsers():
+        return print("      (kein Browser, Szenen uebersprungen)")
+    for t in templates():
+        for size in ((640, 360), (360, 640)):
+            got = sheet(f"vorlage:{t['id']}", box / "bogen.jpg", [t["dauer"] * .7], size)
+            if any("ragt" in n for n in got["notes"]):
+                return f"{t['id']} {size}: {got['notes']}"
+    page = box / "eigene.html"
+    page.write_text("<style>html{--grund:#2be3d2}#a{position:absolute;top:0;height:100%;width:10px;background:#000}</style><div id=a></div><script>S.bild(t=>{a.style.left=t*100+'px'});S.ton('click',.5)</script>", "utf-8")
+    got = film(str(page), box / "eigene.mp4", (320, 180), 2, tell=False)
+    where = [next((x for x in range(320) if sum(row[x]) < 200), -1) for row in ([(d[i], d[i + 1], d[i + 2]) for i in range(0, 960, 3)] for d in (pixels(box / "eigene.mp4", at)[:960] for at in (.5, .98, 1.05, 1.5)))]
+    if not got["sound"] or any(abs(x - y) > 5 for x, y in zip(where, (50, 98, 105, 150))):
+        return f"Bewegung {where}"
+    if any(abs(a - b) > 6 for a, b in zip(pixels(box / "eigene.mp4", .1)[600:603], (0x2b, 0xe3, 0xd2))):
+        return f"Farbe {tuple(pixels(box / 'eigene.mp4', .1)[600:603])}"
+    page.write_text("<script>gibtsnicht()</script>", "utf-8")
+    try:
+        film(str(page), box / "kaputt.mp4", (320, 180), 1, tell=False)
+        return "Fehler in der Szene bleibt unbemerkt"
+    except Fehler as e:
+        if "gibtsnicht" not in str(e):
+            return str(e)
+    tune = make_music("treibend", 8, box / "musik.wav")
+    if abs(tune["bar_s"] - 240 / 126) > .001:
+        return "Musik"
+
+
+def keys(box):
+    """Schluessel liegen nur lokal und kommen nie in eine Ausgabe."""
+    import schluessel
+    schluessel.FILE = box / "geheim" / "schluessel.json"
+    schluessel.FILE.parent.mkdir()
+    schluessel.set_key("claude", "sk-ant-probe-1234567890")
+    if schluessel.get_key("claude") != "sk-ant-probe-1234567890" or os.name != "nt" and schluessel.FILE.stat().st_mode & 0o77:
+        return "Ablage"
+    schluessel.set_key("claude", "")
+    if schluessel.has_key("claude"):
+        return "Entfernen"
 
 
 def tracks(box, video, render, clip):

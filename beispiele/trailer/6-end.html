@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>6-end</title><style>
+#l{position:absolute;left:50%;top:27%;width:26vmin;height:26vmin;margin-left:-13vmin}h1{position:absolute;left:0;right:0;top:51%;text-align:center;font:850 19vmin/1.05 Unbounded;letter-spacing:-.055em}p{position:absolute;left:0;right:0;bottom:12%;text-align:center;font:650 5.2vmin/1.3 Figtree;color:var(--farbe)}
+</style></head>
+<body><img id="l" src="../../bilder/logo/cut-pilot-zeichen-frei.svg"><h1 id="h">Cut Pilot</h1><p id="p">github.com/EinfachGame/CutPilot</p>
+<script>
+S.teilchen("sterne", { vor: false, menge: .8 }); S.worte("#h", { art: "hoch", teile: "buchstabe", ab: .42, abstand: .035, dauer: .5 }); S.rein("#p", { art: "scharf", ab: 1.1, dauer: .5 }); S.ton("whoosh", .02, -10); S.ton("boom", .4, -8); S.ton("ding", 1.1, -16);
+S.bild(t => { const k = S.weg(t, 0, .5), l = document.getElementById("l"); l.style.transform = `translate(${-150 * (1 - k)}vmin,${40 * (1 - k)}vmin) rotate(${-24 * (1 - k) + Math.sin(t * 2) * 2}deg)`; });
+</script></body></html>

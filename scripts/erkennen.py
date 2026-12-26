@@ -71,7 +71,7 @@ def find_events(video, python, game, words, pattern, area, step, need):
         if (HOME / "spiele.json").is_file():
             lists.update(load(HOME / "spiele.json"))
         if game not in lists:
-            raise Fehler(f"Fuer {game!r} gibt es keine Wortliste. Moeglich: {', '.join(lists)}. Oder --worte nutzen.")
+            raise Fehler(f"Für {game!r} gibt es keine Wortliste. Möglich: {', '.join(lists)}. Oder --worte nutzen.")
         wanted = {"gesucht": [w.strip() for w in words.split(",") if w.strip()]} if words else lists[game]
         extra = []
         analysis = workdir(video) / "analyse.json"
@@ -132,7 +132,7 @@ def track(video, python, start, end, area, name, rate, need):
     a = seconds(start)
     b = min(seconds(end) if end else a + 10, info["duration"])
     if not 0.2 <= b - a <= 300:
-        raise Fehler("Verfolgen geht fuer 0,2 bis 300 Sekunden am Stueck.")
+        raise Fehler("Verfolgen geht für 0,2 bis 300 Sekunden am Stück.")
     got = ask_core(python, "spur", {**job, "start": a, "end": b, "area": parse_area(area), "rate": rate, "need": need,
                                     "model": "verfolger-vittrack.onnx"})
     work = workdir(video)
@@ -158,7 +158,7 @@ def cut_person(video, python, start, end, area, target, height):
     a = seconds(start)
     b = min(seconds(end) if end else info["duration"], info["duration"])
     if not 0.1 <= b - a <= 180:
-        raise Fehler("Freistellen geht fuer hoechstens 3 Minuten am Stueck, bitte --von und --bis angeben.")
+        raise Fehler("Freistellen geht für höchstens 3 Minuten am Stück, bitte --von und --bis angeben.")
     model = HOME / "modelle" / "freistellen.onnx"
     fetch(RVM[0], model, RVM[1])
     spot = parse_area(area)

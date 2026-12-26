@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>4-effects</title><style>
+.c{position:absolute;border-radius:1.4vmin;background:url(kacheln.jpg);background-size:500% 500%}
+#w{position:absolute;left:50%;top:50%;width:300vmin;margin:-105vmin -150vmin;display:grid;grid-template-columns:repeat(8,1fr);gap:2vmin}#w .c{position:relative;aspect-ratio:176/120}
+#z{position:absolute;left:0;right:0;top:50%;translate:0 -50%;background:var(--farbe);color:var(--grund);padding:2.4vmin 0 3vmin;text-align:center;font:900 21vmin/1 Unbounded;letter-spacing:-.06em;rotate:-6deg;margin:0 -10%}#z small{display:block;font:750 6.2vmin/1.2 Figtree;letter-spacing:-.02em}
+</style></head>
+<body><div id="w"></div><div id="z"><span id="n"></span><small id="u"></small></div>
+<script>
+const w = document.getElementById("w"), cs = Array.from({ length: 64 }, (_, i) => { const c = document.createElement("div"); c.className = "c"; c.style.backgroundPosition = `${i * 3 % 5 * 25}% ${(i * 7 + (i >> 3)) % 5 * 25}%`; w.append(c); return c; });
+const D = [["64", "effects"], ["30", "filters"], ["36", "transitions"], ["28", "text styles"]], je = S.dauer / 4; D.forEach((_, i) => S.ton(i ? "hit" : "boom", i * je + .02, -9)); S.rein("#z", { art: "links", ab: 0, dauer: .3 });
+S.bild(t => { const i = Math.min(3, Math.floor(t / je)), p = t - i * je; document.getElementById("n").textContent = D[i][0]; document.getElementById("u").textContent = D[i][1]; document.getElementById("n").style.cssText = `display:inline-block;transform:scale(${S.weg(p, 0, .3, 1.5, 1, "stoss")})`; w.style.transform = `rotate(-6deg) scale(${1.05 - t * .04}) translate(${-t * 6}vmin,${t * 3}vmin)`; cs.forEach((c, k) => { const q = S.weg(t, .03 * ((k % 8) + (k >> 3)), .4, 0, 1, "stoss"); c.style.transform = `scale(${q})`; }); });
+</script></body></html>

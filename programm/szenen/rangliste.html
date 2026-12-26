@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Rangliste</title>
+<script type="application/json" id="vorlage">{"reihe": 4, "name": "Rangliste", "fuer": "Top-Listen, letzter Platz zuerst", "dauer": 8, "felder": {"titel": {"name": "Titel", "art": "text", "wert": "Meine Top 5 Karts"}, "punkte": {"name": "Plätze, bester zuerst", "art": "liste", "wert": ["Goldpfeil", "Donnerkeil", "Blaue Rakete", "Schlammspringer", "Opas Trecker"]}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund);padding:7vmin 8vmin;display:flex;flex-direction:column;gap:4vmin}h1{font:750 7.4vmin/1.1 Unbounded;letter-spacing:-.04em;flex:none}
+#l{flex:1;display:flex;flex-direction:column;gap:1.6vmin;min-height:0}.z{flex:1;display:flex;align-items:center;gap:3vmin;background:color-mix(in oklab,var(--grund),var(--farbe2) 32%);border-radius:1.6vmin;padding:0 3.5vmin 0 0;overflow:hidden;font:650 5.4vmin/1.1 Figtree}
+.z b{align-self:stretch;display:grid;place-items:center;width:13vmin;font:850 6vmin/1 Unbounded;background:var(--farbe2)}.z.eins{background:var(--farbe);color:var(--grund);font-weight:800;font-size:6.6vmin}.z.eins b{background:var(--schrift)}</style></head>
+<body><h1 id="h"></h1><div id="l"></div>
+<script>
+const D = S.daten;
+document.getElementById("h").textContent = D.titel; S.rein("#h", { art: "scharf", dauer: .5 }); const l = document.getElementById("l"), p = D.punkte.slice(0, 10), je = Math.min(1.4, (S.dauer - 2) / p.length); l.style.fontSize = "5vmin";
+p.forEach((name, i) => { const z = document.createElement("div"), b = document.createElement("b"), s = document.createElement("span"); z.className = "z" + (i ? "" : " eins"); b.textContent = i + 1; s.textContent = name; if (!i) z.style.flex = 1.5; z.append(b, s); l.append(z); const ab = .6 + (p.length - 1 - i) * je + (i ? 0 : .35); S.rein(z, i ? { art: i % 2 ? "links" : "rechts", ab, dauer: .5 } : { art: "auf", ab, dauer: .55, kurve: "stoss" }); S.ton(i ? "whoosh" : "success", ab, i ? -16 : -9); });
+S.bild(t => { document.querySelector(".eins").style.scale = 1 + .015 * Math.sin(Math.max(0, t - .6 - p.length * je) * 5); });
+</script></body></html>

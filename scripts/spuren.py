@@ -43,11 +43,11 @@ def spur(path, seg, where, cover=None):
     """Punkte (Zeit im Abschnitt, x, y, breite, hoehe) im Originalbild."""
     data = load(path)
     if not isinstance(data, dict) or "points" not in data:
-        raise Fehler(f"{where}: {path.name} ist keine Spur. Zuerst verfolgen ausfuehren.")
+        raise Fehler(f"{where}: {path.name} ist keine Spur. Zuerst verfolgen ausführen.")
     if seg["kind"] != "video" or seg.get("reverse") or "freeze" in seg:
         raise Fehler(f"{where}: eine Spur geht nur bei normalen Videoabschnitten.")
     if str(seg["file"]) != data.get("video"):
-        raise Fehler(f"{where}: die Spur gehoert zu einem anderen Video.")
+        raise Fehler(f"{where}: die Spur gehört zu einem anderen Video.")
     pts = [((p[0] - seg["start"]) / seg["speed"], *p[1:5]) for p in data["points"]]
     inside = [p for p in pts if -0.2 <= p[0] <= seg["length"] + 0.2]
     if len(inside) < 2:

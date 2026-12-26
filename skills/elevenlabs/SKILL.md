@@ -38,6 +38,14 @@ Die Beschreibungen der geladenen Werkzeuge gehen vor, Namen und Angaben können 
 | Texterkennung | `creative_transcribe_audio` |
 | Stand und Ergebnisse | `creative_get_flow_run_status`, `creative_get_generations` |
 
+## Mit eigenem Schlüssel
+
+Hat die Person im Programm Cut Pilot ihren ElevenLabs-Schlüssel eingetragen, geht es auch direkt: `elevenlabs stand` zeigt Guthaben und schon Erzeugtes (zuerst ansehen, das kostet nichts mehr), `elevenlabs sound "beschreibung" --dauer 3 --ja`, `elevenlabs musik "beschreibung" --dauer 30 --ja`, `elevenlabs stimmen`, `elevenlabs stimme "text" --stimme KENNUNG --ja`. `--ja` nur, wenn die Person genau dieser Erzeugung zugestimmt hat.
+
+## Was erlaubt ist
+
+Im eigenen Video dürfen die Töne vorkommen, einzeln oder als Sammlung weitergeben darf man sie nicht. Im kostenlosen Tarif keine Videos, mit denen Geld verdient wird, und `elevenlabs.io` gehört in den Titel. Das der Person einmal sagen, wenn sie veröffentlichen will.
+
 ## Vom Link ins Video
 
 1. Ergebnis kommt als Link, der nur etwa zwei Stunden gilt. Sofort speichern: `laden "LINK" ton/01-einstieg.mp3`. Ist er abgelaufen, die Erzeugung neu abrufen, nicht neu erzeugen.

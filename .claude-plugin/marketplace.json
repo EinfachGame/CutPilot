@@ -3,6 +3,6 @@
   "description": "Plugins von EinfachGame",
   "owner": { "name": "EinfachGame" },
   "plugins": [
-    { "name": "cut-pilot", "source": "./", "description": "AI video editor for Claude Code: long videos and Shorts" }
+    { "name": "cut-pilot", "source": "./", "description": "AI video editor for Claude Code: long videos, Shorts, animated videos, own app with timeline" }
   ]
 }

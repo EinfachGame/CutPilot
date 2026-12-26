@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Duell</title>
+<script type="application/json" id="vorlage">{"reihe": 6, "name": "Duell", "fuer": "Zwei Dinge oder Spieler gegenüberstellen", "dauer": 4, "felder": {"links": {"name": "Links", "art": "text", "wert": "Ich"}, "rechts": {"name": "Rechts", "art": "text", "wert": "Der Endboss"}, "links_info": {"name": "Unter links", "art": "text", "wert": "Level 3"}, "rechts_info": {"name": "Unter rechts", "art": "text", "wert": "Level 99"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#FF4D6D"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--grund)}.h{position:absolute;inset:0;display:grid;grid-template-columns:100%;align-content:center;justify-items:center;gap:2vmin;padding:6vmin 13vmin}.l{background:var(--farbe);color:var(--grund);clip-path:polygon(0 0,58% 0,42% 100%,0 100%);padding-right:60%}.r{background:var(--farbe2);clip-path:polygon(58% 0,100% 0,100% 100%,42% 100%);padding-left:60%}
+.hoch .l{clip-path:polygon(0 0,100% 0,100% 44%,0 56%);padding:6vmin 8vmin 52vh}.hoch .r{clip-path:polygon(0 56%,100% 44%,100% 100%,0 100%);padding:52vh 8vmin 6vmin}
+.k{width:100%;height:34vmin;display:grid;place-items:center;text-align:center}h1{font:800 12vmin/1.02 Unbounded;letter-spacing:-.05em}p{font:650 5vmin/1 Figtree}
+#v{position:absolute;left:50%;top:50%;width:25vmin;height:25vmin;margin:-12.5vmin;border-radius:50%;background:var(--schrift);color:var(--grund);display:grid;place-items:center;font:900 10vmin/1 Unbounded;letter-spacing:-.06em}</style></head>
+<body><div class="h l"><div class="k"><h1 id="a"></h1></div><p id="ai"></p></div><div class="h r"><div class="k"><h1 id="b"></h1></div><p id="bi"></p></div><div id="v">VS</div>
+<script>
+const D = S.daten;
+for (const [id, v] of [["a", D.links], ["ai", D.links_info], ["b", D.rechts], ["bi", D.rechts_info]]) document.getElementById(id).textContent = v || ""; S.passend("#a", 15); S.passend("#b", 15);
+const o = S.hoch ? "Y" : "X"; S.bild(t => { const k = S.weg(t, .05, .4, 100, 0, "rein"), s = t > .45 && t < .8 ? Math.sin(t * 90) * (0.8 - t) * 3 : 0, end = S.weg(t, S.dauer - .4, .4, 0, 110, "rein"); document.querySelector(".l").style.transform = `translate${o}(${-k - end}%)`; document.querySelector(".r").style.transform = `translate${o}(${k + end}%)`; document.body.style.translate = `${s}vmin ${-s}vmin`; document.getElementById("v").style.transform = `scale(${S.weg(t, .45, .4, 0, 1, "stoss") * (1 - end / 110)}) rotate(${S.weg(t, .45, .5, -40, -8)}deg)`; });
+S.ton("whoosh", 0, -10); S.ton("boom", .43, -5); S.ton("whoosh", S.dauer - .45, -14);
+</script></body></html>

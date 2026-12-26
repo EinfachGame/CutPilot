@@ -98,16 +98,16 @@ def read_plan(path, preview=False):
         t = seg.get("transition")
         if t:
             if i == 1:
-                raise Fehler("Abschnitt 1 hat nichts davor, also keinen Uebergang. fade_in geht.")
+                raise Fehler("Abschnitt 1 hat nichts davor, also keinen Übergang. fade_in geht.")
             t = {"type": t} if isinstance(t, str) else t
             only(t, {"type", "duration"}, f"{where}: transition")
             if t.get("type") not in TRANSITIONS:
-                raise Fehler(f"{where}: Uebergang {t.get('type')!r} gibt es nicht. Moeglich: "
+                raise Fehler(f"{where}: Übergang {t.get('type')!r} gibt es nicht. Möglich: "
                              + ", ".join(sorted(TRANSITIONS)))
             before = plan["segments"][i - 2]
             seg["overlap"] = max(2, round(number(t.get("duration", 0.5), f"{where}: transition", 0.05, 5) * fps))
             if seg["overlap"] + before["overlap"] > before["frames"] or seg["overlap"] > seg["frames"]:
-                raise Fehler(f"{where}: der Uebergang ist laenger als einer der beiden Abschnitte.")
+                raise Fehler(f"{where}: der Übergang ist länger als einer der beiden Abschnitte.")
             seg["transition"] = t
         at -= seg["overlap"]
         seg["first"], seg["at"] = at, at / fps
@@ -124,7 +124,7 @@ def read_plan(path, preview=False):
                 e["file"] = existing(base, e["file"], where)
     for a, b in zip(plan["segments"], plan["segments"][1:]):
         if a["overlap"] + b["overlap"] > a["frames"]:
-            raise Fehler("Zwei Uebergaenge ueberschneiden sich in einem zu kurzen Abschnitt.")
+            raise Fehler("Zwei Übergänge überschneiden sich in einem zu kurzen Abschnitt.")
     plan["frames"] = at
     plan["duration"] = at / fps
     read_layers(plan, base)
@@ -179,7 +179,7 @@ def read_segment(plan, seg, i, base):
         seg["kind"], seg["file"] = "video", existing(base, seg["source"], where)
         info = plan.info(seg["file"])
         if not info["has_video"] or info["still"]:
-            raise Fehler(f"{where}: {seg['file'].name} ist kein Video. Fuer Fotos image nehmen.")
+            raise Fehler(f"{where}: {seg['file'].name} ist kein Video. Für Fotos image nehmen.")
         if "start" not in seg:
             raise Fehler(f"{where}: start fehlt.")
         seg["start"] = seconds(seg["start"])
@@ -198,7 +198,7 @@ def read_segment(plan, seg, i, base):
         if seg["end"] - seg["start"] < 0.05:
             raise Fehler(f"{where}: ist zu kurz oder endet vor dem Anfang.")
         if seg.get("reverse") and seg["end"] - seg["start"] > 30:
-            raise Fehler(f"{where}: rueckwaerts geht nur bis 30 Sekunden, das braucht sehr viel Speicher.")
+            raise Fehler(f"{where}: rückwärts geht nur bis 30 Sekunden, das braucht sehr viel Speicher.")
         if not isinstance(seg["track"], int) or seg["track"] < 0 or \
                 (seg["track"] and seg["track"] >= info["audio_tracks"]):
             raise Fehler(f"{where}: Tonspur {seg['track']} gibt es nicht.")
@@ -209,7 +209,7 @@ def read_segment(plan, seg, i, base):
             got = plan.info(clean)
             if not got["audio_tracks"] or abs(got["duration"] - info["duration"]) > 1:
                 raise Fehler(f"{where}: {clean.name} muss Ton haben und so lang sein wie das ganze Video, "
-                             "sonst laeuft er versetzt.")
+                             "sonst läuft er versetzt.")
             seg["audio_file"], seg["track"] = clean, 0
         elif seg["audio_file"] and info["audio_tracks"] > 1 and not own_track:
             wish = seg.get("mix", plan.get("mix", True))
@@ -301,7 +301,7 @@ def hide_track(plan, seg, e, path, where):
 def pinned(plan, item, path, where):
     """Punkte im fertigen Bild fuer Ebenen und Texte, Zeit ab Beginn des Eintrags."""
     if "segment" not in item:
-        raise Fehler(f"{where}: track braucht segment, damit klar ist, wozu die Spur gehoert.")
+        raise Fehler(f"{where}: track braucht segment, damit klar ist, wozu die Spur gehört.")
     seg = plan["segments"][item["segment"] - 1]
     dx = number(item.pop("dx", 0), f"{where}: dx", -1, 1)
     dy = number(item.pop("dy", 0), f"{where}: dy", -1, 1)
@@ -358,7 +358,7 @@ def read_layers(plan, base):
         o["file"] = existing(base, o["file"], where)
         info = plan.info(o["file"])
         if not info["has_video"]:
-            raise Fehler(f"{where}: {o['file'].name} enthaelt kein Bild.")
+            raise Fehler(f"{where}: {o['file'].name} enthält kein Bild.")
         o["start"] = seconds(o.get("start", 0))
         moving = not info["still"]
         if moving and o["start"] >= info["duration"]:
@@ -395,7 +395,7 @@ def read_layers(plan, base):
             number(snd.setdefault(side, 0), f"{where}: {side}", 0, 60)
         snd["sound_chain"] = fx.sound_chain(snd.get("audio_effects", []), where)
         if snd.get("captions") and not (workdir(snd["file"]) / "text.json").is_file():
-            raise Fehler(f"{where}: fuer captions zuerst den Text dieser Datei erkennen.")
+            raise Fehler(f"{where}: für captions zuerst den Text dieser Datei erkennen.")
     for i, t in enumerate(plan["texts"], 1):
         spot = existing(base, t.pop("track"), f"Text {i}") if "track" in t else None
         pins = {k: t.pop(k) for k in ("dx", "dy") if spot and k in t}
@@ -1061,14 +1061,14 @@ def build_with(path, preview, replace, card):
         raise Fehler(f"{out} gibt es schon. Mit --ersetzen ueberschreiben.")
     words = plan_words(plan)
     if plan.get("captions") and not words:
-        raise Fehler("captions ist an, aber es gibt keinen erkannten Text fuer diese Stellen.")
+        raise Fehler("captions ist an, aber es gibt keinen erkannten Text für diese Stellen.")
     preset, crf = ("ultrafast", 27) if preview else ("veryfast", plan["quality"])
     out.parent.mkdir(parents=True, exist_ok=True)
     w, h = plan["resolution"]
     need = 1e9 + plan["duration"] * w * h * float(plan["fps"]) * (0.02 if preview else 0.1)
     free = shutil.disk_usage(out.parent).free
     if free < need:
-        raise Fehler(f"Zu wenig Speicherplatz: etwa {need / 1e9:.0f} GB noetig, {free / 1e9:.0f} GB frei. "
+        raise Fehler(f"Zu wenig Speicherplatz: etwa {need / 1e9:.0f} GB nötig, {free / 1e9:.0f} GB frei. "
                      "Der Ordner zwischenspeicher neben alten Plaenen darf geloescht werden.")
     total = len(plan["segments"])
     with tempfile.TemporaryDirectory(prefix="schnitt-", dir=out.parent) as tmp:

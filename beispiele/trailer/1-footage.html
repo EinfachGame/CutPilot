@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>1-footage</title><style>
+.c{position:absolute;border-radius:1.4vmin;background:url(kacheln.jpg);background-size:500% 500%}
+#z{position:absolute;inset:0;display:grid;place-content:center;font:900 30vmin/.86 Unbounded;letter-spacing:-.07em;text-align:center;z-index:5}#z small{display:block;font:750 9vmin/1.2 Unbounded;letter-spacing:-.04em;color:var(--farbe)}
+</style></head>
+<body><div id="z"><span><b id="n">40</b> min</span><small>of footage.</small></div>
+<script>
+const all = Array.from({ length: 80 }, (_, i) => { const c = document.createElement("div"), row = i % 5; c.className = "c"; c.style.cssText += `width:26vmin;height:17.7vmin;top:${row * 20.4 - 1}vmin;background-position:${i * 7 % 5 * 25}% ${i * 3 % 5 * 25}%;opacity:.34`; document.body.append(c); return [c, Math.floor(i / 5) * 28 + row * 9, row]; });
+S.zahl("#n", { von: 0, bis: 40, ab: 0, dauer: .7 });
+S.bild(t => { for (const [c, x, row] of all) c.style.transform = `translateX(${x - 90 - t * (row % 2 ? 62 : 44) * (1 + t * .8)}vmin)`; document.getElementById("z").style.scale = 1 + t * .05; });
+S.ton("riser", 0, -16); S.ton("hit", .02, -8);
+</script></body></html>

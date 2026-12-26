@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Zitat</title>
+<script type="application/json" id="vorlage">{"reihe": 8, "name": "Zitat", "fuer": "Ein starker Satz", "dauer": 5, "felder": {"text": {"name": "Satz", "art": "text", "wert": "Ich dachte, das wäre der leichte Modus."}, "von": {"name": "Von wem", "art": "text", "wert": "ich, fünf Minuten vor dem Ende"}, "farbe": {"name": "Hauptfarbe", "art": "farbe", "wert": "#2BE3D2"}, "farbe2": {"name": "Zweite Farbe", "art": "farbe", "wert": "#8F5BFF"}, "grund": {"name": "Hintergrund", "art": "farbe", "wert": "#130A2E"}}}</script>
+<style>body{background:var(--farbe2)}#z{position:absolute;left:4vmin;top:-7vmin;font:900 72vmin/1 Unbounded;color:color-mix(in oklab,var(--farbe2),var(--grund) 14%)}.box{position:absolute;inset:17% 9% 26%;display:flex;align-items:center}h1{font:700 10vmin/1.14 Unbounded;letter-spacing:-.035em}p{position:absolute;left:9%;bottom:10%;font:600 5vmin/1.2 Figtree;color:var(--grund);background:var(--farbe);padding:.3em .8em;border-radius:.3em;max-width:82%}</style></head>
+<body><div id="z" data-deko>„</div><div class="box"><h1 id="h"></h1></div><p id="v"></p>
+<script>
+const D = S.daten;
+const h = document.getElementById("h"), n = D.text.split(/\s+/).length; h.textContent = D.text; S.passend(h, 12); document.getElementById("v").textContent = D.von; document.getElementById("v").hidden = !D.von;
+const f = S.worte(h, { art: "kippen", ab: .4, abstand: Math.min(.2, (S.dauer - 2.4) / n), dauer: .5 }); S.rein("#v", { art: "hoch", ab: f, dauer: .5 }); S.rein("#z", { art: "auf", dauer: .7 }); S.bild(t => { document.getElementById("z").style.translate = `0 ${t * .7}vmin`; }); S.ton("pop", .05, -13); S.ton("ding", f, -15);
+</script></body></html>
