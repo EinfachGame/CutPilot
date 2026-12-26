@@ -103,7 +103,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;m
 .fxrow{background:var(--night);border-radius:11px;padding:6px 6px 8px 12px;display:grid;gap:4px}.fxhead{display:flex;align-items:center;gap:8px}.fxhead b{flex:1;font-weight:600}.fxhead small{color:var(--dim)}.fxhead svg{width:14px;height:14px}.fxrow .knob{padding-right:6px}
 .modes{display:inline-flex;gap:4px;background:rgba(19,10,46,.55);border-radius:14px;padding:4px;margin-bottom:12px}.modes button{background:none;padding:10px 18px;border-radius:11px;color:#dccfff}.modes button[aria-selected=true]{background:var(--hull);color:#fff}.modes button[aria-selected=true] svg{color:var(--mint)}
 .idea .film-only{display:none}.idea.console{grid-template-columns:1fr}.idea .order textarea{min-height:190px}
-.keyfield{display:flex;gap:8px;flex:1}.keyfield input{min-width:190px;background:var(--night);border:1.5px solid var(--edge);border-radius:9px;padding:8px 10px;width:100%}
+.setting>input,.setting>select{width:250px;flex:none}.keyfield{display:flex;gap:8px;flex:1}.keyfield input{min-width:190px;background:var(--night);border:1.5px solid var(--edge);border-radius:9px;padding:8px 10px;width:100%}
 .gap{width:1.5px;height:22px;background:var(--edge);margin:0 6px}#aim.on{background:var(--mint);color:var(--ink)}#view.aiming{cursor:crosshair;outline:3px solid var(--mint)}
 .msg small{display:block;margin-top:6px;color:var(--dim);font-size:12.5px}
 

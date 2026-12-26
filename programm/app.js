@@ -63,11 +63,11 @@ const tryIt = fn => async (...a) => { try { return await fn(...a); } catch (e) {
 const clock = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t % 60; return `${String(m).padStart(2, "0")}:${s.toFixed(1).padStart(4, "0")}`; };
 const loudness = db => db <= -59 ? 0 : clamp(10 ** ((db || 0) / 20), 0, 1);
 
-const MODELS = [["opus", "Opus, am gründlichsten"], ["sonnet", "Sonnet, spart Guthaben"]];
+const MODELS = [["sonnet", "Sparsam (Sonnet)"], ["opus", "Gründlich (Opus)"]];
 for (const id of ["model", "model-start"]) {
   $(id).append(...MODELS.map(([v, t]) => el("option", { value: v }, t)));
-  $(id).value = store.get("model", "opus");
-  $(id).onchange = e => { store.set("model", e.target.value); $("model").value = $("model-start").value = e.target.value; };
+  $(id).value = store.get("mode", "sonnet");
+  $(id).onchange = e => { store.set("mode", e.target.value); $("model").value = $("model-start").value = e.target.value; };
 }
 
 /* ------------------------------------------------------------ Startseite */
@@ -88,7 +88,7 @@ function mode(on) {
 $("mode-film").onclick = () => mode(false); $("mode-idea").onclick = () => mode(true);
 $("wish").oninput = () => { $("start-note").textContent = idea ? "Claude schreibt, gestaltet und animiert alles selbst. Du brauchst keine Aufnahme. " + payer() : $("wish").value.trim() ? "Claude fängt sofort an. " + payer() : "Ohne Auftrag öffnet sich gleich die Timeline zum Selberschneiden."; };
 
-const payer = () => homeData?.claude?.mode === "api" ? "Das läuft über deinen API-Schlüssel." : "Das läuft über dein Claude-Konto.";
+const payer = () => homeData?.claude?.mode === "lokal" ? "Das läuft auf deinem eigenen Rechner." : homeData?.claude?.mode === "api" ? "Das läuft über deinen API-Schlüssel." : "Das läuft über dein Claude-Konto.";
 async function home() { homeData = await api("home"); cards(); }
 let drawnCards = "";
 function cards() {
@@ -151,16 +151,18 @@ $("start-form").onsubmit = tryIt(async e => {
 async function settings() {
   const box = $("dialog-body");
   const draw = async () => {
-    const d = homeData = await api("home"), c = d.claude, paid = c?.mode === "api";
+    const d = homeData = await api("home"), c = d.claude, paid = c?.mode === "api", local = c?.mode === "lokal", models = local ? (await api("local")).models : null;
     const line = (title, small, right) => el("div", { class: "setting" }, el("span", {}, title, small && el("small", {}, small)), right);
     box.replaceChildren(...[el("h2", {}, "Einstellungen"),
-      seg("Womit Claude bezahlt wird", c?.mode || "abo", [["abo", "Claude-Abo"], ["api", "Eigener API-Schlüssel"]], tryIt(async v => { if (v === "api" && !c?.key) { keyOpen = "claude"; return draw(); } await api("settings", { claude: v }); draw(); })),
+      seg("Wer die Arbeit macht", c?.mode || "abo", [["abo", "Claude-Abo"], ["api", "API-Schlüssel"], ["lokal", "Lokale KI"]], tryIt(async v => { if (v === "api" && !c?.key) { keyOpen = "claude"; return draw(); } await api("settings", { claude: v }); draw(); })),
+      local && line("Adresse", "Ollama läuft meist unter http://localhost:11434, LM Studio unter http://localhost:1234.", (() => { const i = el("input", { type: "text", value: c.local_url, "aria-label": "Adresse der lokalen KI", spellcheck: "false", onchange: tryIt(async () => { await api("settings", { local_url: i.value, local_model: "" }); draw(); }) }); return i; })()),
+      local && (models?.length ? line("Modell", "Am besten eins mit „tools“ und mindestens 64k Kontextlänge. Kleine Modelle machen mehr Fehler als Claude. Modelle mit „cloud“ im Namen laufen im Internet.", (() => { const i = el("select", { "aria-label": "Lokales Modell", onchange: tryIt(async () => { await api("settings", { local_model: i.value }); toast("Gespeichert."); }) }, ...models.map(m => el("option", { value: m }, m))); i.value = c.local_model; return i; })()) : el("p", { class: "note" }, models ? "Dort ist noch kein Modell installiert. Mit Ollama zum Beispiel: ollama pull qwen3.5" : "Unter dieser Adresse antwortet niemand. Ollama gibt es auf ollama.com, danach hier auf Neu prüfen klicken.")),
       (paid || c?.key || keyOpen === "claude") && line("Claude-API", c?.key ? "Schlüssel ist gespeichert, nur auf diesem Rechner. Abgerechnet wird direkt bei Anthropic." : "Den Schlüssel bekommst du auf platform.claude.com. Er bleibt nur auf diesem Rechner.",
         c?.key ? el("button", { class: "ghost", onclick: tryIt(async () => { await api("key", { kind: "claude", value: "" }); draw(); }) }, "Entfernen") : keyField("claude", draw)),
       paid && line("Höchstens pro Auftrag", "In Dollar. Danach hält Claude an.", (() => { const i = el("input", { type: "number", min: .5, max: 100, step: .5, value: String(c.limit), "aria-label": "Höchstens pro Auftrag in Dollar", style: { width: "84px" }, onchange: tryIt(async () => { await api("settings", { limit: +i.value || 5 }); toast("Gespeichert."); }) }); return i; })()),
-      !paid && line("Claude-Konto", !c ? "wird geprüft …" : !c.found ? "Claude Code ist nicht installiert (claude.com/claude-code)" : c.login ? "Angemeldet. Aufträge zählen zu deinem Claude-Guthaben." : c.login === null ? "Lässt sich nicht prüfen. Vielleicht hilft claude update." : "Nicht angemeldet",
+      !paid && !local && line("Claude-Konto", !c ? "wird geprüft …" : !c.found ? "Claude Code ist nicht installiert (claude.com/claude-code)" : c.login ? "Angemeldet. Aufträge zählen zu deinem Claude-Guthaben." : c.login === null ? "Lässt sich nicht prüfen. Vielleicht hilft claude update." : "Nicht angemeldet",
         c && c.login ? el("b", { class: "good" }, "Verbunden") : c && c.found ? el("button", { onclick: tryIt(async () => { await api("login"); toast("Melde dich im Browser an. Danach hier auf Neu prüfen."); }) }, "Anmelden") : null),
-      paid && c && !c.found && el("p", { class: "note" }, "Auch mit Schlüssel braucht Cut Pilot das Programm Claude Code (claude.com/claude-code). Es führt die Aufträge aus."),
+      (paid || local) && c && !c.found && el("p", { class: "note" }, "Auch dafür braucht Cut Pilot das Programm Claude Code (claude.com/claude-code). Es führt die Aufträge aus."),
       line("ElevenLabs", d.eleven.key ? "Verbunden. Sounds, Musik und Stimmen kosten Credits von deinem ElevenLabs-Konto." : "Für die Soundbibliothek, eigene Musik und Stimmen. Den Schlüssel erstellst du auf elevenlabs.io unter Developers.",
         d.eleven.key ? el("button", { class: "ghost", onclick: tryIt(async () => { await api("key", { kind: "elevenlabs", value: "" }); shelf = null; draw(); }) }, "Trennen") : keyOpen === "elevenlabs" ? keyField("elevenlabs", draw) : el("button", { onclick: () => { keyOpen = "elevenlabs"; draw(); } }, "Verbinden")),
       d.eleven.key && el("div", { class: "setting" }, check("Claude darf ElevenLabs-Guthaben benutzen, wenn ich im Chat zustimme", d.eleven.claude, tryIt(v => api("settings", { claude_elevenlabs: v })))),
@@ -230,7 +232,8 @@ async function poll(first) {
   } catch (e) { if (first) toast(e.message, true); else $("view-note").textContent = e.message; }
   finally { polling = false; }
 }
-setInterval(() => { if (project) poll(); else api("home").then(d => { homeData = d; cards(); }).catch(() => {}); }, 900);
+const showModel = () => { const m = homeData?.claude; for (const id of ["model", "model-start"]) $(id).hidden = m?.mode === "lokal"; };
+setInterval(() => { showModel(); if (project) poll(); else api("home").then(d => { homeData = d; cards(); }).catch(() => {}); }, 900);
 const editing = () => $("panel").contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type !== "range" && document.activeElement.type !== "checkbox";
 
 function problem(text) {
@@ -273,7 +276,7 @@ function drawLog(messages) {
   const log = $("log"), low = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   log.replaceChildren(...messages.map(m => {
     const box = el("div", { class: "msg " + m.who }, ...(m.who === "du" ? [m.text] : rich(m.text)));
-    if (m.cost !== undefined) box.append(el("small", {}, `etwa ${m.cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: m.cost < .1 ? 3 : 2 })} $`));
+    if (m.cost !== undefined) box.append(el("small", { title: "Zum Vergleichen, wie viel ein Auftrag verbraucht" }, `${m.paid === false ? "Verbrauch wie" : "etwa"} ${m.cost.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: m.cost < .1 ? 3 : 2 })} $${m.paid === false ? " über die API, zählt zu deinem Abo" : ""}`));
     if (m.fix) box.append(el("button", { onclick: tryIt(() => send("Bitte behebe den Fehler im Plan.")) }, "Claude beheben lassen"));
     return box;
   }));

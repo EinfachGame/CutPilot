@@ -1,6 +1,7 @@
 """Zugangsschluessel der Person. Sie liegen nur auf diesem Rechner und erscheinen nie im Chat oder in einer Ausgabe."""
 import json
 import os
+import re
 import subprocess
 
 from basis import HOME, Fehler
@@ -15,13 +16,17 @@ def settings():
         got = json.loads((HOME / "einstellungen.json").read_text("utf-8"))
     except (OSError, ValueError):
         got = {}
-    return {"claude": "abo", "limit": 5, "claude_elevenlabs": False, **got}
+    return {"claude": "abo", "limit": 5, "claude_elevenlabs": False, "local_url": "http://localhost:11434", "local_model": "", **got}
 
 
 def change_settings(**values):
     now = {**settings(), **values}
-    if now["claude"] not in ("abo", "api"):
-        raise Fehler("Die Verbindung ist abo oder api.")
+    if now["claude"] not in ("abo", "api", "lokal"):
+        raise Fehler("Die Verbindung ist abo, api oder lokal.")
+    now["local_url"] = str(now["local_url"]).strip().rstrip("/").removesuffix("/v1") or "http://localhost:11434"
+    if not re.fullmatch(r"https?://[\w.\-\[\]:]+", now["local_url"]):
+        raise Fehler("Die Adresse sieht so aus: http://localhost:11434")
+    now["local_model"] = str(now["local_model"])[:200]
     now["limit"] = max(0.5, min(100, float(now["limit"])))
     now["claude_elevenlabs"] = bool(now["claude_elevenlabs"])
     HOME.mkdir(parents=True, exist_ok=True)

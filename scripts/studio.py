@@ -11,6 +11,7 @@ import secrets
 import shutil
 import signal
 import socketserver
+import struct
 import subprocess
 import sys
 import tempfile
@@ -397,18 +398,20 @@ def new_project(paths, form, name, wish, idea=False):
 
 ORDERS = """Du bist der Cutter im Programm Cut Pilot. Links sieht die Person Vorschau und Timeline, rechts chattet sie mit dir.
 
-- Der Schnittplan ist `plan.json` in deinem Arbeitsordner. Er ist schon da und gilt sofort: Jede gespeicherte Aenderung erscheint im Fenster. Aendere genau diese Datei, lege keine zweite an und lass `output` wie es ist.
-- Das Werkzeug heisst hier `cutpilot`, zum Beispiel `cutpilot analyse "C:/Videos/a.mp4"`. Wo Anleitungen `python3 .../schnitt.py` schreiben, nimm `cutpilot`. Rufe es allein auf, ohne `cd`, Pipes oder Verkettung.
-- Vor deinem ersten Schnitt in diesem Projekt mit Read lesen: `{root}/skills/schneiden/SKILL.md` und `{root}/referenz/plan.md`, bei Effekten, Texten und Ton `{root}/referenz/effekte.md`. Dazu passend `{root}/skills/shorts/SKILL.md`, `langvideo`, `montage`, `modelle-3d` oder `thumbnail`. `${{CLAUDE_PLUGIN_ROOT}}` ist `{root}`.
-- Abweichend von diesen Anleitungen: nicht `ansicht` ausfuehren und kein fertiges Video bauen, dafuer hat die Person den Knopf Exportieren. Eine Vorschau (`cutpilot schneiden plan.json --vorschau`) nur, wenn du Bilder pruefen musst. `timing` immer mit `--ersetzen`. Neue Dateien (3D, Ton) in den Unterordner `material` legen.
-- Fertige Filter, Effekte, Fahrten, Texte: `cutpilot vorlagen`. Eigene animierte Szenen, Titel, Schaubilder oder ein ganzes Video ohne Aufnahme: vorher `{root}/skills/videos-erzeugen/SKILL.md` lesen. Szenen und Musik in `material` speichern.
+- Der Schnittplan ist `plan.json` in deinem Arbeitsordner und gilt sofort: Jede gespeicherte Aenderung erscheint im Fenster. Aendere genau diese Datei, lege keine zweite an, lass `output` wie es ist.
+- Das Werkzeug heisst hier `cutpilot`. Rufe es allein auf, ohne `cd`, Pipes oder Verkettung.
+- Sparsam arbeiten, jeder Schritt kostet die Person Nutzungslimit: Die Vorarbeit (Text, Geraeusche, Spielmomente, Facecam, Regiebuch, Uebersichtsbild) steht schon im ersten Auftrag, wiederhole sie nicht. Hol dir erst Bilder, wenn eine Entscheidung davon abhaengt, dann alle Stellen in einem Aufruf: `cutpilot bilder VIDEO --at 12 15.5 18`, hoechstens drei Aufrufe fuer einen ersten Schnitt. Schreib den Plan in einem Zug mit Write. Danach einmal `cutpilot feinschliff plan.json --tempo schnell` (`normal` bei Langvideos), Gemeldetes beheben, fertig. Kein fertiges Video und keine Vorschau bauen, die Person sieht alles im Fenster.
+- Bei kleinen Wuenschen nur die eine Stelle mit Edit aendern, ohne Analyse, Bilder und Feinschliff. Mehrere Lese- oder Suchschritte in einer Antwort zusammen aufrufen.
+- Unten steht das Wichtigste zum Plan. Nur wenn es fuer den Wunsch nicht reicht, die passende Stelle nachlesen (Read mit offset oder Grep): `{root}/referenz/plan.md`, `{root}/referenz/effekte.md`, fuer 3D `{root}/skills/modelle-3d/SKILL.md`, fuer Schnitt auf Musik `{root}/skills/montage/SKILL.md`, fuer Thumbnails `{root}/skills/thumbnail/SKILL.md`, fuer selbst erzeugte Videos und animierte Szenen `{root}/skills/videos-erzeugen/SKILL.md`. Wo dort `python3 .../schnitt.py` steht, nimm `cutpilot`. `${{CLAUDE_PLUGIN_ROOT}}` ist `{root}`.
+- Neue Dateien (3D, Szenen, Musik) in den Unterordner `material`.
 - ElevenLabs kostet Guthaben der Person: erst fragen, was genau erzeugt werden soll, und nur nach einem Ja `cutpilot elevenlabs ... --ja`.
-- Bleibe bei dem, was die Person will. Klickt sie etwas an, meint "das" genau dieses Element. Aendere dann nur das.
-- Pruefe nach groesseren Aenderungen mit `cutpilot kritik plan.json` und behebe Schnitte mitten im Wort.
+- Klickt die Person etwas an, meint "das" genau dieses Element. Aendere dann nur das.
 - Fehlt ein Baustein (Spracherkennung, Bild, Ton, 3D), sag, dass er im Programm unter Einstellungen installiert werden kann. Installiere nichts selbst.
-- Antworte kurz, auf Deutsch, ohne Fachbegriffe, Dateinamen oder JSON: was jetzt anders ist und was du nicht pruefen konntest. Unklarer Auftrag: eine kurze Rueckfrage."""
+- Antworte in hoechstens fuenf kurzen Zeilen, auf Deutsch, ohne Fachbegriffe, Dateinamen oder JSON: was jetzt anders ist und was du nicht pruefen konntest. Unklarer Auftrag: eine kurze Rueckfrage.
 
-DOING = {"analyse": "schaut sich die Aufnahme an", "text": "versteht das Gesprochene", "geraeusche": "hört auf Lacher und Knalle", "bilder": "sieht sich Bilder an",
+"""
+
+DOING = {"analyse": "schaut sich die Aufnahme an", "text": "versteht das Gesprochene", "sichten": "schaut sich die Aufnahme an", "feinschliff": "stellt das Timing ein und prüft", "geraeusche": "hört auf Lacher und Knalle", "bilder": "sieht sich Bilder an",
          "standbild": "sieht sich ein Bild genau an", "regie": "sammelt alles auf einer Zeitachse", "facecam": "sucht die Facecam", "momente": "sucht Spielmomente",
          "anzeige": "liest Zahlen im Spiel", "rohschnitt": "schneidet Pausen heraus", "timing": "stellt das Timing ein", "modell": "baut etwas in 3D",
          "kritik": "prüft den Schnitt", "schneiden": "baut eine Vorschau", "szenen": "sucht Szenenwechsel", "montage": "schneidet auf den Takt",
@@ -465,6 +468,53 @@ def describe_pick(project, picked, head):
     return out
 
 
+GAMES = {"minecraft": "minecraft", "bedwars": "minecraft", "skyblock": "minecraft", "fortnite": "fortnite", "f1": "f1", "formel": "f1", "fc 2": "fussball", "fifa": "fussball", "fußball": "fussball"}
+FULL, OLD = 60000, 25000  # so viel Verlauf wird mitgeschleppt, bevor ein neues Gespraech billiger ist
+
+
+def prepare(project, files, text):
+    """Vorarbeit auf dem Rechner der Person, bevor Claude anfaengt. Kostet kein Limit."""
+    state, notes, low = project.claude, [], f"{text} {' '.join(files)}".lower()
+    game = next((v for k, v in GAMES.items() if k in low), "allgemein")
+    films = [f for f in files if Path(f).suffix.lower() not in PICTURE and Path(f).is_file()][:4]
+    for f in films:
+        if state["stop"]:
+            return ""
+        p = subprocess.Popen([sys.executable.replace("pythonw", "python"), str(ROOT / "scripts" / "schnitt.py"), "sichten", f, "--spiel", game, "--zeichen", str(7000 // len(films))],
+                             cwd=project.box, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+                             **({"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}))
+        state["p"] = p
+
+        def follow(pipe=p.stderr):
+            for raw in pipe:
+                line = raw.decode("utf-8", "replace").strip()
+                if line.startswith("Vorarbeit: "):
+                    project.now = f"dein PC bereitet vor: {line[11:]}"
+        reader = threading.Thread(target=follow, daemon=True)
+        reader.start()
+        out = p.stdout.read().decode("utf-8", "replace").strip()
+        p.wait()
+        reader.join(5)
+        notes.append(out if out and not p.returncode else f"{Path(f).name}: Vorarbeit ging nicht, bei Bedarf selbst `cutpilot sichten` aufrufen.")
+    state["p"], project.now = None, "denkt nach"
+    got = "\n\n".join(notes)
+    if got:
+        (project.box / "vorarbeit.txt").write_text(got, encoding="utf-8")
+    return f"[Vorarbeit, schon erledigt]\n{got}\n\n" if got else ""
+
+
+def start_claude(project, path, prompt, model, files, text):
+    try:
+        ready = prepare(project, files, text) if files else ""
+    except OSError:
+        ready = ""
+    if project.claude["stop"]:
+        with project.lock:
+            project.claude, project.now = None, ""
+        return project.say("info", "Gestoppt.")
+    run_claude(project, path, ready + prompt, model)
+
+
 def ask_claude(project, text, picked, head, model):
     path = find_claude()
     if not path:
@@ -476,19 +526,32 @@ def ask_claude(project, text, picked, head, model):
     project.now = "denkt nach"
     names = [["segments", "texts", "overlays", "sounds", "music"].index(k) for k, _ in picked or [] if k in ("segments", "texts", "overlays", "sounds", "music")]
     project.say("du", text, picked=len(names))
-    first = not project.meta.get("session")
+    first = not project.meta.get("session") and not project.meta.get("fresh")
     prompt = describe_pick(project, picked, head) + text
+    via = "lokal" if settings()["claude"] == "lokal" else "claude"
+    if settings()["claude"] == "lokal" and not settings()["local_model"]:
+        with project.lock:
+            project.claude, project.now = None, ""
+        raise Fehler("Such zuerst unter Einstellungen ein lokales Modell aus.")
+    size, idle = project.meta.get("context", 0), time.time() - project.meta.get("last", time.time())
+    if project.meta.get("session") and (via != project.meta.get("via", "claude") or size > FULL or size > OLD and idle > 3300):
+        # Der alte Verlauf wuerde jedes Mal mitgelesen. Der Plan ist die Wahrheit, dazu reichen die letzten Nachrichten
+        project.meta.update(session=None, context=0, fresh=True)
+        save(project.box / "projekt.json", project.meta)
+    if not project.meta.get("session") and not first:
+        said = "\n".join(f"{'Person' if m['who'] == 'du' else 'Du'}: {m['text'][:400]}" for m in project.chat[:-1] if m["who"] in ("du", "claude"))[-2400:]
+        prompt = f"[Neues Gespraech im selben Projekt, plan.json ist der aktuelle Stand. Die Vorarbeit steht in vorarbeit.txt, nur bei Bedarf lesen. Bisher:]\n{said}\n\n[Jetzt:]\n{prompt}"
     if first:
         files = "\n".join(project.meta["files"])
         prompt = f"[Neues Video ohne Aufnahme, Format {project.raw()['format']}. Du erzeugst es komplett selbst. Der Plan enthaelt nur einen Platzhalter, den du ersetzt.]\n{prompt}" if not files else \
             f"[Neues Projekt, Format {project.raw()['format']}. Aufnahmen:\n{files}\nDer Plan enthaelt sie bisher ungeschnitten.]\n{prompt}"
-    threading.Thread(target=run_claude, args=(project, path, prompt, model), daemon=True).start()
+    threading.Thread(target=start_claude, args=(project, path, prompt, model, project.meta["files"] if first else [], text), daemon=True).start()
 
 
 def claude_command(path, project, model):
     root = str(ROOT).replace("\\", "/")
     orders = project.box / "claude-anleitung.md"  # als Datei, weil Windows Zeilenumbrueche in Befehlen abschneidet
-    orders.write_text(ORDERS.format(root=root), encoding="utf-8")
+    orders.write_text(ORDERS.format(root=root) + ("- Kannst du keine Bilder sehen, entscheide nach dem Regiebuch und sag das dazu.\n\n" if settings()["claude"] == "lokal" else "") + (ROOT / "referenz" / "kurz.md").read_text("utf-8"), encoding="utf-8")
     cmd = [path, "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", "acceptEdits",
            "--permission-prompts", "none", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "user",
            "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash(cutpilot *),PowerShell(cutpilot *)",
@@ -496,8 +559,10 @@ def claude_command(path, project, model):
            "--append-system-prompt-file", str(orders)]
     if settings()["claude"] == "api":
         cmd += ["--max-budget-usd", str(settings()["limit"])]
-    if model in ("opus", "sonnet", "haiku"):
-        cmd += ["--model", model]
+    if settings()["claude"] == "lokal":
+        cmd += ["--model", settings()["local_model"]]
+    elif model in ("opus", "sonnet"):
+        cmd += ["--model", model, "--effort", "high" if model == "opus" else "medium"]
     if project.meta.get("session"):
         cmd += ["--resume", project.meta["session"]]
     return cmd
@@ -510,12 +575,20 @@ def run_claude(project, path, prompt, model, again=False):
     # Genau die gewaehlte Verbindung: Ein Schluessel in der Umgebung wuerde sonst statt des Claude-Kontos bezahlt
     for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ELEVENLABS_API_KEY"):
         env.pop(name, None)
+    env.pop("ANTHROPIC_BASE_URL", None)
     env["CUTPILOT_IM_PROGRAMM"] = "1"
+    local = settings()["claude"] == "lokal"
+    if local:  # Ollama und LM Studio verstehen dieselbe Sprache wie die Claude-API
+        name = settings()["local_model"]
+        env.update(ANTHROPIC_BASE_URL=settings()["local_url"], ANTHROPIC_AUTH_TOKEN="ollama", ANTHROPIC_API_KEY="", ANTHROPIC_DEFAULT_HAIKU_MODEL=name,
+                   ANTHROPIC_DEFAULT_SONNET_MODEL=name, ANTHROPIC_DEFAULT_OPUS_MODEL=name, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1", CLAUDE_CODE_MAX_CONTEXT_TOKENS="64000")
+        host = settings()["local_url"].split("//")[1].split(":")[0]
+        env["NO_PROXY"] = env["no_proxy"] = ",".join(x for x in (env.get("NO_PROXY"), host) if x)
     paid, cost = settings()["claude"] == "api", None
     if paid:
         env["ANTHROPIC_API_KEY"] = get_key("claude") or ""
         env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
-    answer, failed, session = None, None, None
+    answer, failed, session, context = None, None, None, 0
     group = {"creationflags": 0x08000000 | 0x00000200} if os.name == "nt" else {"start_new_session": True}
     try:
         with open(project.box / "claude-fehler.txt", "wb") as errors, subprocess.Popen(
@@ -538,6 +611,9 @@ def run_claude(project, path, prompt, model, again=False):
                         state["text"] += ev["delta"].get("text", "")
                         project.now = "schreibt"
                 elif kind == "assistant":
+                    used = (e.get("message") or {}).get("usage") or {}
+                    if used and not e.get("parent_tool_use_id"):
+                        context = sum(used.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
                     for block in (e.get("message") or {}).get("content") or []:
                         if block.get("type") == "tool_use":
                             project.now = friendly(block.get("name"), block.get("input") or {})
@@ -551,12 +627,12 @@ def run_claude(project, path, prompt, model, again=False):
         code = p.returncode
     except OSError as e:
         code, failed = 1, f"Claude Code laesst sich nicht starten: {e}"
-    if session and session != project.meta.get("session") and not failed:
-        project.meta["session"] = session
+    if session and not failed:
+        project.meta.update(session=session, via="lokal" if local else "claude", context=context, last=time.time())
         save(project.box / "projekt.json", project.meta)
     note = (project.box / "claude-fehler.txt").read_text("utf-8", "replace").strip() if (project.box / "claude-fehler.txt").is_file() else ""
     if not state["stop"] and code and project.meta.get("session") and not again and "No conversation found" in f"{note} {failed}":
-        project.meta["session"] = None  # alter Verlauf ist weg, dann eben neu anfangen
+        project.meta.update(session=None, fresh=True)  # alter Verlauf ist weg, dann eben neu anfangen
         return run_claude(project, path, prompt, model, True)
     project.check()
     with project.lock:
@@ -567,10 +643,10 @@ def run_claude(project, path, prompt, model, again=False):
         project.say("fehler", explain(failed or note or "Claude hat ohne Antwort aufgehört."))
     else:
         more = {}
-        if paid and isinstance(cost, (int, float)):
+        if isinstance(cost, (int, float)) and not local:
             # Bei fortgesetzten Gespraechen zaehlt Claude Code die Summe weiter
             before = project.meta.get("cost", 0) if session == project.meta.get("cost_session") else 0
-            more["cost"] = round(cost - before if cost >= before else cost, 4)
+            more.update(cost=round(cost - before if cost >= before else cost, 4), paid=paid)
             project.meta.update(cost=cost, cost_session=session)
             save(project.box / "projekt.json", project.meta)
         project.say("claude", answer or "Fertig.", **more)
@@ -580,6 +656,14 @@ def run_claude(project, path, prompt, model, again=False):
 
 def explain(text):
     low = text.lower()
+    if settings()["claude"] == "lokal":
+        if "connect" in low or "econnrefused" in low or "fetch failed" in low:
+            return "Die lokale KI antwortet nicht. Läuft Ollama? Die Adresse steht in den Einstellungen."
+        if "context" in low or "too long" in low:
+            return "Der lokalen KI geht der Platz aus. Stell in Ollama die Kontextlänge auf 64k oder mehr."
+        if "tool" in low and "support" in low:
+            return "Dieses Modell kann keine Werkzeuge benutzen. Nimm eins, bei dem auf ollama.com „tools“ steht."
+        return text[-500:]
     if "max_budget" in low or "maximum budget" in low:
         return "Der Auftrag hat dein Kostenlimit erreicht und wurde angehalten. Das Limit steht in den Einstellungen."
     if settings()["claude"] == "api" and ("api key" in low or "authentic" in low or "/login" in low):
@@ -871,10 +955,26 @@ def cmd_key(d):
         change_settings(claude="api" if value else "abo")
 
 
+def local_models(url):
+    """Welche Modelle Ollama oder LM Studio auf diesem Rechner anbieten."""
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for spot, key, name in (("/api/tags", "models", "name"), ("/v1/models", "data", "id")):
+        try:
+            with direct.open(url + spot, timeout=4) as answer:
+                return sorted((str(m[name]) for m in json.loads(answer.read())[key]), key=lambda n: ("cloud" in n, n))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return None
+
+
 def cmd_settings(d):
     if d.get("claude") == "api" and not has_key("claude"):
         raise Fehler("Trag zuerst deinen API-Schlüssel ein.")
-    change_settings(**{k: d[k] for k in ("claude", "limit", "claude_elevenlabs") if k in d})
+    change_settings(**{k: d[k] for k in ("claude", "limit", "claude_elevenlabs", "local_url", "local_model") if k in d})
+    if settings()["claude"] == "lokal" and not settings()["local_model"]:
+        found = local_models(settings()["local_url"])
+        if found:
+            change_settings(local_model=found[0])
 
 
 PARTS = {"sprache": "Sprache verstehen", "bild": "Facecam und Spielmomente erkennen", "ton": "Lacher und Knalle hören", "modelle": "3D zeichnen"}
@@ -1244,7 +1344,7 @@ def cmd_effect(d):
 
 
 CALLS = {
-    "home": lambda d: {"projects": APP.list(), "claude": APP.claude and {**APP.claude, "mode": settings()["claude"], "key": has_key("claude"), "limit": settings()["limit"]},
+    "home": lambda d: {"projects": APP.list(), "claude": APP.claude and {**APP.claude, "mode": settings()["claude"], "key": has_key("claude"), "limit": settings()["limit"], "local_url": settings()["local_url"], "local_model": settings()["local_model"]},
                        "eleven": {"key": has_key("elevenlabs"), "claude": settings()["claude_elevenlabs"]}, "scenes": templates(), "tunes": {k: v["fuer"] for k, v in STYLES.items()}, "parts": APP.parts, "names": PARTS, "job": job_view(APP), "sounds": NAMES,
                        "media": {i: {k: v for k, v in m.items() if k not in ("path", "waves")} for i, m in APP.media.items.items()}},
     "look": lambda d: APP.look_around(), "login": lambda d: login(), "setup": cmd_setup,
@@ -1256,7 +1356,7 @@ CALLS = {
     "render": lambda d: render(APP.project(d["project"]), bool(d.get("final"))), "cancel": lambda d: stop_job(APP.project(d["project"])),
     "scene": lambda d: make_scene(APP.project(d["project"]), d.get("name"), d.get("data"), d.get("long"), float(d.get("at") or 0), d.get("after"), d.get("replace")),
     "tune": lambda d: make_tune(APP.project(d["project"]), str(d.get("name"))), "tiles": lambda d: tiles(APP.project(d["project"]), int(d.get("n") or 0), float(d.get("t") or 0)),
-    "eleven": cmd_eleven, "key": cmd_key, "settings": cmd_settings, "show": cmd_show, "effect": cmd_effect,
+    "local": lambda d: {"models": local_models(settings()["local_url"])}, "eleven": cmd_eleven, "key": cmd_key, "settings": cmd_settings, "show": cmd_show, "effect": cmd_effect,
 }
 
 
@@ -1345,7 +1445,8 @@ def shortcut():
     starter.write_text(STARTER % str(ROOT), encoding="utf-8")
     if os.name == "nt":
         icon = HOME / "cut-pilot.ico"
-        shutil.copyfile(WEB / "zeichen.ico", icon)
+        picture = (WEB / "zeichen.png").read_bytes()  # Ein Symbol darf seit Windows Vista einfach ein PNG enthalten
+        icon.write_bytes(struct.pack("<HHHBBBBHHII", 0, 1, 1, 0, 0, 0, 0, 1, 32, len(picture), 22) + picture)
         python = Path(sys.executable).with_name("pythonw.exe")
         python = python if python.is_file() else Path(sys.executable)
 

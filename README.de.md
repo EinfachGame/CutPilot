@@ -61,9 +61,14 @@ Beides in Claude Code eingeben, danach öffnet `/cut-pilot:programm` das Program
 | Schneiden von Hand, Effekte, Szenen, eigene Musik | nichts |
 | Claude mit deinem Claude-Abo | zählt zu den Nutzungsgrenzen des Abos |
 | Claude mit eigenem API-Schlüssel | wird bei Anthropic abgerechnet. Das Programm zeigt nach jedem Auftrag die ungefähren Kosten und hält beim eingestellten Limit an |
+| Lokale KI über Ollama oder LM Studio | nichts, sie läuft auf deinem Rechner. Sie macht mehr Fehler als Claude und braucht eine starke Grafikkarte |
 | ElevenLabs | Credits von deinem ElevenLabs-Konto, für jeden erzeugten Ton |
 
-Womit Claude bezahlt wird, stellst du unter **Einstellungen** um. In beiden Fällen muss [Claude Code](https://claude.com/claude-code) installiert sein, es führt die Aufträge aus. Schlüssel bleiben auf deinem Rechner, unter Windows für dein Benutzerkonto verschlüsselt.
+Zwischen Abo, Schlüssel und lokaler KI wechselst du unter **Einstellungen**. Damit wenig Nutzungslimit draufgeht, macht dein Rechner die Vorarbeit (Sprache, Geräusche, Spielmomente, Facecam) und Claude bekommt nur eine kurze Zusammenfassung. „Sparsam“ nimmt Sonnet, „Gründlich“ nimmt Opus.
+
+**Lokale KI einrichten:** [Ollama](https://ollama.com) installieren, ein Modell mit „tools“ laden, zum Beispiel `ollama pull qwen3.5`, in Ollama die Kontextlänge auf 64k stellen und im Programm „Lokale KI“ wählen.
+
+ In allen Fällen muss [Claude Code](https://claude.com/claude-code) installiert sein, es führt die Aufträge aus. Schlüssel bleiben auf deinem Rechner, unter Windows für dein Benutzerkonto verschlüsselt.
 
 ### ElevenLabs-Sounds: was du darfst
 

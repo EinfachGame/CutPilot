@@ -14,8 +14,8 @@ Zuerst `${CLAUDE_PLUGIN_ROOT}/skills/schneiden/SKILL.md` lesen: Werkzeug, Ablauf
 
 ## Momente finden
 
-1. `analyse`, `text`, `geraeusche` und `regie` ausführen, `regiebuch.txt` lesen. Lachen, Schreie und Knalle sind die besten Hinweise.
-2. Bei Spielen `momente` ausführen und mit `anzeige` die Zahl verfolgen, um die es geht (Platz, Leben, Kills). Jede Änderung ist eine mögliche Wende. Dazu bei schon veröffentlichten eigenen Videos nach dem Link fragen und `beliebt` nutzen.
+1. `sichten VIDEO --spiel NAME` ausführen, das macht alles auf einmal. Lachen, Schreie und Knalle sind die besten Hinweise.
+2. Bei Spielen mit `anzeige` die Zahl verfolgen, um die es geht (Platz, Leben, Kills). Jede Änderung ist eine mögliche Wende. Dazu bei schon veröffentlichten eigenen Videos nach dem Link fragen und `beliebt` nutzen.
 3. Kandidaten sammeln: laute Momente, Lacher, überraschende Wendungen, starke Sätze, klare Aufgaben mit Ergebnis.
 4. Jeden Kandidaten mit `bilder` ansehen und von 1 bis 5 bewerten: Versteht man ihn ohne Vorwissen? Passiert in den ersten 2 Sekunden etwas? Gibt es ein Ende, das sich lohnt? Unter 10 Punkten zusammen weglassen.
 5. Ohne Zahl im Auftrag die besten drei nehmen. Gibt es weniger gute, weniger liefern und das sagen.

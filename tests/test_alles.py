@@ -163,6 +163,7 @@ def main(box):
     check("vorlagen: filter, effekte, fahrten, tempo", lambda: presets(box, video))
     check("szenen und musik", lambda: scenes(box))
     check("schluessel", lambda: keys(box))
+    check("vorarbeit und lokale KI", lambda: groundwork(box, video))
     check("Thumbnail", lambda: (box / "bild.json").write_text(json.dumps({"segments": [
         {"source": str(video), "start": 3, "freeze": .3}], "texts": [{"text": "HA", "segment": 1, "animation": "none"}]}))
         and cli("thumbnail", box / "bild.json", box / "bild.jpg")["size_mb"] < 2)
@@ -588,6 +589,28 @@ def scenes(box):
     tune = make_music("treibend", 8, box / "musik.wav")
     if abs(tune["bar_s"] - 240 / 126) > .001:
         return "Musik"
+
+
+def groundwork(box, video):
+    """Die Vorarbeit bleibt kurz, der Feinschliff laeuft in einem Aufruf, die lokale Adresse wird geprueft."""
+    import schluessel
+    out = subprocess.run([sys.executable, str(ROOT / "scripts" / "schnitt.py"), "sichten", str(video), "--zeichen", "2000"], cwd=box, stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.decode("utf-8")
+    if "Regiebuch:" not in out or "sichten.jpg" not in out or len(out) > 4500:
+        return out[-400:]
+    if len((ROOT / "referenz" / "kurz.md").read_text("utf-8")) > 6000:
+        return "Die Kurzanleitung ist zu lang, sie wird bei jedem Schritt mitgelesen"
+    old, schluessel.HOME = schluessel.HOME, box / "einst"
+    try:
+        schluessel.change_settings(claude="lokal", local_url="http://localhost:1234/v1/")
+        if schluessel.settings()["local_url"] != "http://localhost:1234":
+            return "Adresse"
+        try:
+            schluessel.change_settings(local_url="file:///etc/passwd")
+            return "falsche Adresse angenommen"
+        except Fehler:
+            pass
+    finally:
+        schluessel.HOME = old
 
 
 def keys(box):

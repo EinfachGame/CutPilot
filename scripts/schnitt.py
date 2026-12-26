@@ -533,6 +533,92 @@ def transcribe_result(video, lang, model):
         return load(out)["words"]
 
 
+def part(*args):
+    """Einen eigenen Befehl still ausfuehren. Antwort und Fehlermeldung."""
+    p = subprocess.run([sys.executable, Path(__file__).resolve(), *map(str, args)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+    try:
+        return json.loads(p.stdout.decode("utf-8", "replace")) if not p.returncode else None, p.stderr.decode("utf-8", "replace").strip()[-300:]
+    except ValueError:
+        return None, "keine lesbare Antwort"
+
+
+def cmd_sichten(a):
+    """Die ganze Vorarbeit in einem Aufruf: Text, Geraeusche, Spielmomente, Facecam, Regiebuch und ein Uebersichtsbild."""
+    work = workdir(a.video)
+    info = probe(a.video)
+    out, missing = [], []
+
+    def go(name, title, *args):
+        print(f"Vorarbeit: {title}", file=sys.stderr, flush=True)
+        got, note = part(name, a.video, *args)
+        if got is None:
+            missing.append(f"{title}: {note.splitlines()[-1][:160] if note else 'ging nicht'}")
+        return got
+
+    first = go("analyse", "Lautstärke")
+    if info["audio_tracks"]:
+        go("text", "Sprache", *(["--lang", a.lang] if a.lang else []))
+        go("geraeusche", "Geräusche")
+    if info["has_video"] and not info.get("still"):
+        go("momente", "Spielmomente", "--spiel", a.spiel)
+        cam = go("facecam", "Facecam")
+    else:
+        cam = None
+    go("regie", "Regiebuch")
+    out.append(f"{Path(a.video).name}: {clock(info['duration'])}, {info.get('width')}x{info.get('height')}"
+               + (f", Ton: {first['sound']}" if first and first.get("sound") else "" if info["audio_tracks"] else ", ohne Ton"))
+    if first and first.get("warning"):
+        out.append(first["warning"])
+    if cam and cam.get("cam"):
+        unsure = ", Ränder unsicher: " + ", ".join(map(str, cam["guessed_edges"])) if cam.get("guessed_edges") else ""
+        out.append(f"Facecam: cam {json.dumps(cam['cam'])}{unsure}, Kontrollbild {Path(cam['check_image']).resolve().as_posix()}")
+    elif cam is not None:
+        out.append("Facecam: keine gefunden")
+    if missing:
+        out.append("Ging nicht: " + "; ".join(missing))
+    # Wichtigste Stellen zuerst: Spielmomente, dann Lachen und Schreie, dann laute Stellen
+    marks = []
+    for file, key, value in (("momente.json", "events", lambda e: (0, e["t"])), ("geraeusche.json", "events", lambda e: (1 - e["sure"] / 2, e["start"])),
+                             ("analyse.json", "loud_moments", lambda e: (2 - e["louder_db"] / 100, e["t"]))):
+        if (work / file).is_file():
+            marks += [value(e) for e in load(work / file).get(key, []) if e.get("type") not in ("Sprache", "Musik")]
+    if info["has_video"] and not info.get("still"):
+        times = []
+        spread = max(1.5, min(20, info["duration"] / 30))
+        for _, t in sorted(marks) + [(9, info["duration"] * (i + 0.5) / 12) for i in range(12)]:
+            t = max(0, min(t, info["duration"] - 0.3))
+            if len(times) < 12 and all(abs(t - x) >= spread for x in times):
+                times.append(t)
+        sheet = work / "sichten.jpg"
+        try:
+            make_sheet(a.video, sorted(times), sheet)
+            out.append(f"Übersichtsbild {sheet.resolve().as_posix()}, von links nach rechts: " + ", ".join(clock(t) for t in sorted(times)))
+        except Fehler as e:
+            missing.append(str(e))
+    book = work / "regiebuch.txt"
+    if book.is_file():
+        text = re.sub(r"(?m)^(\S+)  ", r"\1 ", book.read_text("utf-8")).strip()
+        most = max(1500, a.zeichen)
+        if len(text) > most:
+            # Bei langen Aufnahmen nur Zeilen mit einem Ereignis, der Rest steht in der Datei
+            rows = [r for r in text.splitlines() if "[" in r]
+            text = "\n".join(rows)
+            while len(text) > most and rows:
+                rows = rows[::2] if len(text) > most * 1.6 else rows[:-1]
+                text = "\n".join(rows)
+            text += f"\n(gekürzt, alles steht in {book.resolve().as_posix()})"
+        out.append("Regiebuch:\n" + text)
+    print("\n".join(out))
+
+
+def cmd_feinschliff(a):
+    """timing und kritik in einem Aufruf, direkt in derselben Datei."""
+    got, note = part("timing", a.plan, "--tempo", a.tempo, "--ersetzen", *(["--pointe", a.pointe] if a.pointe else []))
+    check, more = part("kritik", a.plan)
+    show({"timing": {k: v for k, v in got.items() if k not in ("plan", "hint")} if got else f"nicht geaendert: {note}", "kritik": check or more})
+
+
 def cmd_hoertest(a):
     if not speech_ready():
         raise Fehler("Die Spracherkennung ist nicht installiert (einrichten --sprache).")
@@ -1065,6 +1151,14 @@ def main():
     s.add_argument("--track", type=int, help="Tonspur ab 0, ohne Angabe das Mikrofon")
     s = add("regie", cmd_regie, "Alles Bekannte auf einer Zeitachse")
     s.add_argument("--szenen", action="store_true", help="Bildwechsel dazu, dauert laenger")
+    s = add("sichten", cmd_sichten, "Ganze Vorarbeit in einem Aufruf, spart Claude viel Lesen")
+    s.add_argument("--spiel", default="allgemein")
+    s.add_argument("--lang")
+    s.add_argument("--zeichen", type=int, default=6000, help="so lang darf das Regiebuch hoechstens sein")
+    s = add("feinschliff", cmd_feinschliff, "timing und kritik in einem Aufruf", False)
+    s.add_argument("plan")
+    s.add_argument("--tempo", default="normal", choices=("ruhig", "normal", "schnell"))
+    s.add_argument("--pointe")
     s = add("hoertest", cmd_hoertest, "Ist im fertigen Video alles zu verstehen?", False)
     s.add_argument("plan")
     s.add_argument("--lang")

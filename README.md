@@ -72,9 +72,10 @@ Not possible: cutting out game characters, placing 3D into a moving camera, reto
 | Cutting by hand, effects, scenes, built-in music | nothing |
 | Claude with your Claude subscription | counts toward the usage limits of your plan |
 | Claude with your own API key | billed by Anthropic. The app shows the approximate cost after each request and stops at the limit you set |
+| A local AI through Ollama or LM Studio | nothing, it runs on your computer. Expect more mistakes than with Claude, and you need a strong graphics card |
 | ElevenLabs | credits from your ElevenLabs account for everything you generate |
 
-You switch between subscription and API key in the settings. Either way [Claude Code](https://claude.com/claude-code) must be installed, because it carries out the requests. Keys stay on your computer; on Windows they are encrypted for your user account.
+You switch between subscription, API key and local AI in the settings. To save usage, your computer does the groundwork first (speech, sounds, game events, facecam) and Claude only gets a short summary; the "Sparsam" mode uses Sonnet, "Gründlich" uses Opus. Either way [Claude Code](https://claude.com/claude-code) must be installed, because it carries out the requests. Keys stay on your computer; on Windows they are encrypted for your user account.
 
 ### ElevenLabs sounds: what is allowed
 
@@ -117,6 +118,21 @@ To update later: `/plugin marketplace update einfachgame`.
 ```
 
 The [German guide](README.de.md) lists every feature and command.
+
+## What it runs and sends
+
+Everything Cut Pilot does is plain Python and JavaScript in this repository. It starts these programs: FFmpeg, Python, Edge or Chrome (for the window and for rendering scenes, offline), Claude Code for your requests, PowerShell on Windows (for the desktop icon, file dialog and key encryption) and Blender, if you open Blender files.
+
+| Goes to | What and when |
+|---|---|
+| Anthropic, through Claude Code | your request, the recognised text and single frames |
+| api.anthropic.com | your API key, only to check it when you enter one |
+| Ollama or LM Studio at the address you set | the same as for Claude, if you choose the local AI |
+| api.elevenlabs.io | your key and what you ask it to generate or transcribe, only if you connected it |
+| PyPI, Hugging Face, GitHub | downloads of the optional add-ons, only when you click install or first use one |
+| YouTube | the link you give when you ask for popular moments |
+
+There is no telemetry and no server of our own.
 
 ## Privacy
 
