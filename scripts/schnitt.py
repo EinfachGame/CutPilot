@@ -567,6 +567,15 @@ def cmd_freistellen(a):
     show(cut_person(a.video, venv_python(), a.von, a.bis, a.bereich, a.ziel, a.hoehe))
 
 
+def cmd_programm(a):
+    import studio
+    if a.verknuepfung:
+        return show(studio.shortcut())
+    if a.start:
+        return show(studio.start_apart())
+    studio.serve(not a.ohne_fenster, a.port)
+
+
 def cmd_modell(a):
     show(make(a, venv_python()))
 
@@ -1053,6 +1062,11 @@ def main():
     s.add_argument("--bereich", help="nur dieser Teil, etwa die Facecam: x,y,breite,hoehe")
     s.add_argument("--ziel")
     s.add_argument("--hoehe", type=int, default=720, choices=range(120, 2161), metavar="120-2160")
+    s = add("programm", cmd_programm, "Cut Pilot als eigenes Fenster mit Timeline", False)
+    s.add_argument("--verknuepfung", action="store_true", help="Symbol auf den Schreibtisch legen")
+    s.add_argument("--start", action="store_true", help="oeffnen und sofort zurueckkommen")
+    s.add_argument("--ohne-fenster", action="store_true", help="nur den Dienst starten")
+    s.add_argument("--port", type=int, default=0)
     s = add("modell", cmd_modell, "3D-Modell, 3D-Schrift oder Form als bewegte Ebene", False)
     s.add_argument("was", help="Datei (.stl .3mf .obj .glb .blend .fbx), text:WORT, wuerfel, muenze oder karte")
     s.add_argument("--dauer", type=float, default=3)

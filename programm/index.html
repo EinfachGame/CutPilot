@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut Pilot</title>
+<link rel="icon" href="/zeichen.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="home" class="home">
+  <div class="runway" aria-hidden="true"><div id="lanes3d"></div></div>
+  <header class="home-top">
+    <img src="/zeichen.svg" alt="" width="34" height="34"><span class="brand">Cut Pilot</span>
+    <button id="settings-open" class="ghost" data-icon="gear">Einstellungen</button>
+  </header>
+  <h1>Zieh dein Video rein.<br>Sag, was du willst.</h1>
+  <form id="start-form" class="console">
+    <div class="load">
+      <button id="drop" class="drop" type="button">
+        <span id="drop-icon" data-icon="film"></span>
+        <strong id="drop-title">Video hierher ziehen</strong>
+        <span id="drop-info">oder klicken und auswählen</span>
+      </button>
+      <ul id="files" class="files"></ul>
+    </div>
+    <div class="order">
+      <label for="wish">Dein Auftrag an Claude</label>
+      <textarea id="wish" placeholder="Nimm die lustigsten Momente und schneide die Pausen raus. Zoome auf meine Facecam, wenn ich mich erschrecke. Die Stelle mit dem Menü soll weg."></textarea>
+      <p id="start-note" class="note">Ohne Auftrag öffnet sich gleich die Timeline zum Selberschneiden.</p>
+    </div>
+    <div class="deck">
+      <fieldset class="formats"><legend>Format</legend>
+        <label><input type="radio" name="format" value="short"><span><i class="shape tall"></i>Short</span></label>
+        <label><input type="radio" name="format" value="long" checked><span><i class="shape wide"></i>Langvideo</span></label>
+        <label><input type="radio" name="format" value="square"><span><i class="shape square"></i>Quadrat</span></label>
+      </fieldset>
+      <select id="model-start" aria-label="Modell"></select>
+      <button id="start" class="main go" type="submit" disabled>Los geht’s</button>
+    </div>
+  </form>
+  <section id="recent" class="recent" hidden><h2>Weitermachen</h2><div id="projects" class="projects"></div></section>
+</main>
+
+<div id="editor" class="editor" hidden>
+  <header class="bar">
+    <button id="back" class="ghost icon" title="Zur Übersicht" aria-label="Zur Übersicht"><img src="/zeichen.svg" alt="" width="28" height="28"></button>
+    <input id="name" class="name" aria-label="Projektname" maxlength="60">
+    <button id="undo" class="ghost icon" data-icon="undo" title="Rückgängig (Strg+Z)" aria-label="Rückgängig"></button>
+    <button id="redo" class="ghost icon" data-icon="redo" title="Wiederholen (Strg+Y)" aria-label="Wiederholen"></button>
+    <span class="space"></span>
+    <div id="job" class="job" hidden><span id="job-text"></span><i><b id="job-part"></b></i><button id="job-stop" class="ghost">Abbrechen</button></div>
+    <button id="exact" class="line" data-icon="eye" title="Rechnet eine kleine Fassung mit allen Effekten">Genaue Vorschau</button>
+    <button id="export" class="main" data-icon="export">Exportieren</button>
+  </header>
+
+  <nav id="tabs" class="rail" role="tablist" aria-orientation="vertical"></nav>
+  <aside id="panel" class="panel"></aside>
+
+  <section class="stage">
+    <div id="problem" class="problem" hidden></div>
+    <div class="screen"><canvas id="view" width="640" height="360"></canvas><p id="view-note" class="view-note"></p></div>
+    <div class="controls">
+      <div class="side"><button id="split" class="ghost" data-icon="cut" title="Clip am Abspielkopf teilen (S)">Teilen</button><button id="copy" class="ghost icon" data-icon="copy" title="Verdoppeln (Strg+D)" aria-label="Verdoppeln"></button><button id="remove" class="ghost icon" data-icon="bin" title="Löschen (Entf)" aria-label="Löschen"></button></div>
+      <span id="time" class="time">00:00.0</span>
+      <button id="play" class="play" aria-label="Abspielen" title="Leertaste"><svg viewBox="0 0 24 24" width="20" height="20"><path id="play-icon" d="M7 4v16l13-8z" fill="currentColor"/></svg></button>
+      <span id="total" class="time dim">00:00.0</span>
+      <label class="zoom side"><span data-icon="zoom" title="Zeitleiste vergrößern"></span><input id="zoom" type="range" min="0" max="100" value="0" aria-label="Zeitleiste vergrößern"></label>
+    </div>
+  </section>
+
+  <aside class="chat">
+    <div class="chat-head"><strong>Claude</strong><select id="model" aria-label="Modell"></select></div>
+    <div id="log" class="log" aria-live="polite"></div>
+    <div id="working" class="working" hidden><i></i><span id="working-text"></span><button id="stop" class="line">Stopp</button></div>
+    <form id="ask" class="ask">
+      <div id="chip" class="chip" hidden><span id="chip-text"></span><button id="chip-off" type="button" aria-label="Auswahl aufheben" data-icon="close"></button></div>
+      <textarea id="say" rows="3" placeholder="Was soll anders werden?" aria-label="Nachricht an Claude"></textarea>
+      <button class="main icon" id="send" data-icon="send" title="Senden (Enter)" aria-label="Senden"></button>
+    </form>
+  </aside>
+
+  <section class="timeline" id="timeline">
+    <div class="labels" id="labels"></div>
+    <div class="scroll" id="scroll"><div class="canvas" id="lanes"><div id="ruler" class="ruler"></div><div id="rows"></div><div id="head" class="head"><i></i></div><div id="mark" class="mark" hidden></div></div></div>
+    <div id="lock" class="lock" hidden>Claude schneidet gerade</div>
+  </section>
+</div>
+
+<div id="veil" class="veil" hidden><strong>Hier loslassen</strong></div>
+<dialog id="dialog"><div id="dialog-body"></div></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

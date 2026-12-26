@@ -9,9 +9,28 @@
 /plugin install cut-pilot@einfachgame
 ```
 
+It also comes as a desktop app with timeline and chat: run `/cut-pilot:programm`.
+
 ---
 
+![Das Programm: Vorschau, Timeline und Chat](bilder/programm.png)
+
+*Beispiel mit dem freien Spiel SuperTuxKart.*
+
 Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus werden soll. Claude sieht sich das Material an, schneidet es mit FFmpeg auf deinem Rechner und kontrolliert das Ergebnis.
+
+## Das Programm
+
+`/cut-pilot:programm` öffnet Cut Pilot als eigenes Fenster und legt auf Wunsch ein Symbol auf den Schreibtisch.
+
+1. Video hineinziehen, Format wählen und schreiben, was Claude daraus machen soll. Oder ohne Auftrag gleich selbst schneiden.
+2. In der Timeline kürzen, teilen, verschieben und löschen. Texte, 3D-Schrift, Bilder, Töne und Musik liegen auf eigenen Spuren.
+3. Etwas anklicken und rechts sagen, wie es anders werden soll. Rückgängig geht immer, auch bei Claude.
+4. **Genaue Vorschau** zeigt alle Effekte, **Exportieren** legt das fertige Video in `Videos/Cut Pilot`.
+
+Tasten: Leertaste spielt ab, `S` teilt, `Entf` löscht, `Strg+Z` macht rückgängig, Pfeile gehen Bild für Bild.
+
+Das Programm benutzt dein angemeldetes Claude Code. Aufträge zählen zu den Nutzungsgrenzen deines Claude-Abos, ein API-Schlüssel ist nicht nötig. Schneiden von Hand kostet nichts. Es läuft nur auf deinem Rechner und braucht Microsoft Edge oder Google Chrome.
 
 ## Was es kann
 
@@ -100,6 +119,7 @@ Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKI
 | `skills/` | Anleitungen für Claude |
 | `referenz/` | alle Angaben für Schnittplan und Effekte |
 | `looks/` | fertige Stile |
+| `programm/` | das Fenster, Schriften Unbounded und Figtree (SIL Open Font License) |
 | `scripts/` | das Schnittprogramm in Python |
 | `tests/` | Selbsttest: `python3 tests/test_alles.py` |
 | `modelle/` | Gesichtserkennung YuNet (MIT) und Verfolgung VitTrack (Apache 2.0), Lizenzen liegen daneben |

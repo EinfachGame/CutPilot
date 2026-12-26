@@ -158,6 +158,7 @@ def main(box):
         print("---   3D-Modelle (nicht installiert)")
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
                                 "--plan", box / "montage.json")["segments"] == 4 and bool(cli("schneiden", box / "montage.json", "--vorschau")))
+    check("Programm mit Timeline und Chat", lambda: program(box, video))
     check("Thumbnail", lambda: (box / "bild.json").write_text(json.dumps({"segments": [
         {"source": str(video), "start": 3, "freeze": .3}], "texts": [{"text": "HA", "segment": 1, "animation": "none"}]}))
         and cli("thumbnail", box / "bild.json", box / "bild.jpg")["size_mb"] < 2)
@@ -417,6 +418,94 @@ def models(box):
     px = ff("-ss", "0.5", "-i", box / "drei.mp4", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
     red, blue = px[(90 * 320 + 272) * 3:][:3], px[:3]
     return True if red[0] > 90 and red[2] < 90 and blue[2] > 200 and blue[0] < 40 else f"rot {list(red)}, blau {list(blue)}"
+
+
+def program(box, video):
+    """Das Programm: Handgriffe an der Timeline, Zugriffsschutz, Projekt, Chat mit einem nachgebauten Claude."""
+    import os
+    import time
+    import urllib.error
+    import urllib.request
+    fake = box / "claude"
+    fake.write_text(f"""#!{sys.executable}
+import json, pathlib, sys
+if sys.argv[1:3] == ["auth", "status"]:
+    print(json.dumps({{"loggedIn": True}})); sys.exit()
+text = sys.stdin.buffer.read().decode()
+assert "Angeklickt: Abschnitt 1" in text and "ANTHROPIC_API_KEY" not in __import__("os").environ
+p = pathlib.Path("plan.json"); d = json.loads(p.read_text("utf-8")); d["segments"][0]["end"] = 9; p.write_text(json.dumps(d), "utf-8")
+print(json.dumps({{"type": "result", "result": "Fertig gekürzt.", "session_id": "abc", "is_error": False}}))
+""", encoding="utf-8")
+    fake.chmod(0o755)
+    (box / "Videos").mkdir()
+    env = {**os.environ, "HOME": str(box), "USERPROFILE": str(box), "CUTPILOT_HOME": str(box / "heim"), "CUTPILOT_CLAUDE": str(fake), "ANTHROPIC_API_KEY": "geheim"}
+    with subprocess.Popen([sys.executable, "-B", str(ROOT / "scripts" / "schnitt.py"), "programm", "--ohne-fenster"], stdout=subprocess.PIPE, env=env) as p:
+        try:
+            link = json.loads(p.stdout.readline())["link"]
+            base, key = link.split("/?k=")
+
+            def call(path, data=None, head=None, raw=False):
+                ask = urllib.request.Request(base + path, None if data is None else json.dumps(data).encode(), {"X-Cut-Pilot": key} if head is None else head)
+                try:
+                    with urllib.request.urlopen(ask, timeout=60) as r:
+                        return r.read() if raw else json.loads(r.read())
+                except urllib.error.HTTPError as e:
+                    return e.code
+            shut = [call("/api/home", {}, {}), call("/api/home", {}, {"X-Cut-Pilot": key, "Origin": "https://fremd.example"}),
+                    call("/api/home", {}, {"X-Cut-Pilot": key, "Host": "fremd.example"}), call("/", None, {}), call(f"/api/home?k={key}", {}, {})]
+            if shut != [403] * 5 or b"Cut Pilot" not in call(f"/?k={key}", None, {}, True):
+                return f"Zugriffsschutz: {shut}"
+            name = call("/api/create", {"files": [str(video)], "format": "long", "name": "Probe"})["project"]
+
+            def state(**more):
+                return call("/api/state", {"project": name, **more})
+
+            def edit(**op):
+                got = call("/api/edit", {"project": name, "op": op})
+                if isinstance(got, int):
+                    raise RuntimeError(f"{op}: {got}")
+                return state()["view"]
+            v = edit(op="trim", n=0, start=2, end=12)
+            v = edit(op="set", kind="segments", n=0, values={"moments": [{"type": "punch", "t": 1}, {"type": "win", "t": 6}], "effects": [{"type": "blur", "from": 3, "to": 7}]})
+            v = edit(op="insert", kind="texts", at=6, value={"text": "Hallo", "duration": 1.5})
+            v = edit(op="split", n=0, t=4)
+            a, b = v["segments"]
+            if [a["start"], a["end"], b["start"], b["end"]] != [2, 6, 6, 12] or abs(v["texts"][0]["at"] - 6) > .05 or v["texts"][0]["segment"] != 2:
+                return "Teilen verschiebt etwas"
+            if b["raw"]["effects"][0]["to"] != 3 or b["raw"]["moments"][0]["t"] != 2 or a["raw"]["effects"][0]["to"] != 4:
+                return f"Teilen: Effekte {b['raw']}"
+            v = edit(op="move", n=1, to=0)
+            if v["segments"][0]["start"] != 6 or v["texts"][0]["segment"] != 1 or abs(v["texts"][0]["at"] - 2) > .05:
+                return "Verschieben nimmt den Text nicht mit"
+            v = edit(op="place", kind="texts", n=0, at=7, duration=.8)
+            if v["texts"][0]["segment"] != 2 or abs(v["texts"][0]["at"] - 7) > .05:
+                return "Text laesst sich nicht verschieben"
+            v = edit(op="duplicate", kind="segments", n=0)
+            v = edit(op="delete", items=[["segments", 2]])
+            if len(v["segments"]) != 2 or v["texts"]:
+                return "Loeschen laesst etwas uebrig"
+            if call("/api/edit", {"project": name, "op": {"op": "trim", "n": 9, "end": 3}}) != 400 or call("/api/edit", {"project": name, "op": {"op": "set", "kind": "segments", "n": 0, "values": {"quatsch": 1}}}) != 400:
+                return "falsche Handgriffe nicht abgelehnt"
+            call("/api/undo", {"project": name})
+            if len(state()["view"]["segments"]) != 3:
+                return "Rueckgaengig"
+            call("/api/chat", {"project": name, "text": "kürzer", "picked": [["segments", 0]], "head": 1})
+            for _ in range(100):
+                s = state()
+                if not s["claude"] and any(m["who"] in ("claude", "fehler") for m in s["messages"]):
+                    break
+                time.sleep(.1)
+            if s["messages"][-1]["text"] != "Fertig gekürzt.":
+                return f"Chat: {s['messages'][-1]}"
+            for _ in range(200):
+                clip = state(media=[s["view"]["segments"][0]["media"]])["media"]
+                if clip and next(iter(clip.values()))["ready"]:
+                    break
+                time.sleep(.1)
+            part = urllib.request.urlopen(urllib.request.Request(f"{base}/media?id={next(iter(clip))}&k={key}", headers={"Range": "bytes=10-19"}))
+            return True if part.status == 206 and len(part.read()) == 10 else "Vorschau laesst sich nicht abspielen"
+        finally:
+            p.kill()
 
 
 def tracks(box, video, render, clip):
