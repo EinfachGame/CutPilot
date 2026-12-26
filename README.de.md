@@ -164,3 +164,7 @@ Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKI
 | `tests/` | Selbsttest: `python3 tests/test_alles.py` |
 | `modelle/` | Gesichtserkennung YuNet (MIT) und Verfolgung VitTrack (Apache 2.0), Lizenzen liegen daneben |
 | `.mcp.json` | Zugang zu ElevenLabs |
+
+## Lizenz
+
+Cut Pilot ist kostenlos unter der [MIT-Lizenz](LICENSE): benutzen, verändern und weitergeben ist erlaubt, der Urheberhinweis muss dabei bleiben. Schriften und die Modelle in `modelle/` haben ihre eigenen Lizenzen. Die Beispielbilder zeigen das freie Spiel SuperTuxKart und gehören dessen Machern.

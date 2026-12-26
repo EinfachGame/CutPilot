@@ -1,9 +1,10 @@
 {
   "name": "cut-pilot",
   "displayName": "Cut Pilot",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Your AI video editor for Claude Code: cuts raw recordings into long videos and Shorts, creates animated videos without any footage, and comes with its own app with timeline, 64 effects, chat and an ElevenLabs sound library.",
   "homepage": "https://github.com/EinfachGame/CutPilot",
   "author": { "name": "EinfachGame" },
+  "license": "MIT",
   "keywords": ["video", "ffmpeg", "shorts", "youtube", "gaming", "elevenlabs", "motion-graphics", "video-editor"]
 }

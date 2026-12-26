@@ -128,4 +128,8 @@ Your original videos are never changed, and cutting happens on your computer. Cl
 - Preview effects are close approximations. "Genaue Vorschau" renders the exact picture.
 - Self-test: `python3 tests/test_alles.py`
 
-Fonts: Unbounded and Figtree (SIL Open Font License). Face detection YuNet (MIT) and tracking VitTrack (Apache 2.0), licences are next to the files in `modelle/`.
+## License
+
+Cut Pilot is free under the [MIT License](LICENSE): use it, change it and share it, just keep the copyright notice. These parts keep their own licences:
+
+Fonts: Unbounded and Figtree (SIL Open Font License). Face detection YuNet (MIT) and tracking VitTrack (Apache 2.0), licences are next to the files in `modelle/`. The example pictures show the free game SuperTuxKart and belong to its authors.
