@@ -1,4 +1,4 @@
-"""Laeuft in der eigenen Umgebung ~/.videoschnitt mit OpenCV und Schrifterkennung.
+"""Laeuft in der eigenen Umgebung ~/.cutpilot mit OpenCV und Schrifterkennung.
 
 Aufruf: bildkern.py AUFGABE auftrag.json ergebnis.json
 """

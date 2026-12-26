@@ -1,8 +1,9 @@
 {
-  "name": "videoschnitt",
-  "displayName": "Videoschnitt",
-  "version": "0.8.1",
-  "description": "Schneidet Videodateien zu Langvideos und Shorts: Schnitte, Zoom-Fahrten, Effekte, Übergänge, Texte, Untertitel, Musik und ElevenLabs-Ton.",
+  "name": "cut-pilot",
+  "displayName": "Cut Pilot",
+  "version": "0.9.0",
+  "description": "Your AI video editor for Claude Code: turns raw recordings into long videos and Shorts with smart cuts, zooms, effects, captions, 3D models and ElevenLabs voice support.",
+  "homepage": "https://github.com/EinfachGame/CutPilot",
   "author": { "name": "EinfachGame" },
   "keywords": ["video", "ffmpeg", "shorts", "youtube", "gaming", "elevenlabs"]
 }

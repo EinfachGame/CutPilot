@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Videoschnitt-Werkzeug: analysieren, Text erkennen, schneiden, pruefen.
+"""Cut Pilot, das Schnittwerkzeug: analysieren, Text erkennen, schneiden, pruefen.
 
 Braucht nur Python 3.9+ und FFmpeg. Spracherkennung (faster-whisper) ist
-optional und liegt in einer eigenen Umgebung unter ~/.videoschnitt.
+optional und liegt in einer eigenen Umgebung unter ~/.cutpilot.
 Originalvideos werden nur gelesen, nie veraendert.
 """
 import argparse
@@ -35,7 +35,9 @@ from hoeren import get_model, hearing_test, listen, listen_brief, script_book  #
 from klang import NAMES, effect_file  # noqa: E402
 from kritik import critique  # noqa: E402
 from looks import SIZES, convert, get_look, look_files  # noqa: E402
+from modell import IN, MOVES, OUT, make  # noqa: E402
 from takt import grid, montage  # noqa: E402
+from timing import SPEED, rhythm, slack, tune  # noqa: E402
 from uebergabe import write_xml  # noqa: E402
 
 
@@ -240,7 +242,8 @@ def cmd_einrichten(a):
     parts = {"sprache": ("faster_whisper", ["faster-whisper"]),
              "bild": ("cv2, rapidocr", ["opencv-python-headless", "rapidocr", "onnxruntime"]),
              "youtube": ("yt_dlp", ["yt-dlp"]),
-             "ton": ("sherpa_onnx", ["sherpa-onnx", "numpy"])}
+             "ton": ("sherpa_onnx", ["sherpa-onnx", "numpy"]),
+             "modelle": ("numpy", ["numpy"])}
     for name, (module, packages) in parts.items():
         if getattr(a, name) and not has(module):
             if not venv_python().is_file():
@@ -564,6 +567,10 @@ def cmd_freistellen(a):
     show(cut_person(a.video, venv_python(), a.von, a.bis, a.bereich, a.ziel, a.hoehe))
 
 
+def cmd_modell(a):
+    show(make(a, venv_python()))
+
+
 def cmd_xml(a):
     plan = read_plan(a.plan)
     target = plan["output"].with_suffix(".xml")
@@ -800,6 +807,47 @@ def cmd_takt(a):
           "hint": "bars ist jeweils die Eins im Takt. Unter 0.3 bei sure ist das Tempo unsicher."})
 
 
+def cmd_timing(a):
+    path = Path(a.plan).resolve()
+    raw, plan = load(path), read_plan(path)
+    count, beat, tempo = len(raw["segments"]), None, None
+    try:
+        punch = {int(n) for n in a.pointe.split(",")} if a.pointe else set()
+    except ValueError:
+        raise Fehler("--pointe braucht Nummern von Abschnitten, z. B. 4,9.") from None
+    if any(not 2 <= n <= count for n in punch):
+        raise Fehler(f"--pointe nennt den Abschnitt mit der Pointe, von 2 bis {count}.")
+    music = plan.get("music")
+    if music and not a.ohne_takt:
+        found, long = grid(*onsets(music["file"])), probe(music["file"])["duration"]
+        tempo = {"bpm": found["bpm"], "sure": found["sure"]}
+        if found["sure"] >= 0.3:
+            start, beats, strong = seconds(music.get("start", 0)), [], set()
+            loop = max(1.0, long - start)
+            for turn in range(int(plan["duration"] * 1.3 / loop) + 1):
+                for b in found["beats"]:
+                    if b >= start:
+                        beats.append(b - start + turn * loop)
+                        if b in found["bars"]:
+                            strong.add(beats[-1])
+            beat = {"beats": beats, "strong": strong}
+    new, result = tune(raw, plan, a.tempo, punch, beat)
+    target = path if a.ersetzen else path.with_name(path.stem + "-timing.json")
+    if a.ersetzen:
+        shutil.copyfile(path, path.with_name(path.stem + "-vorher.json"))
+    else:
+        out = Path(new["output"])
+        new["output"] = str(out.with_name(out.stem + "-timing.mp4"))
+    save(target, new)
+    done = read_plan(target)  # meldet sofort, falls etwas nicht mehr passt
+    result["before"], result["after"] = clock(result["before"]), clock(done["duration"])
+    rest = slack(done)
+    show({"plan": str(target), **result, "changed": len(result["moved"]), "moved": result["moved"][:80],
+          **({"music": tempo} if tempo else {}), **({"rhythm": rhythm(done)} if rhythm(done) else {}),
+          "pauses_inside": rest[:25],
+          "hint": "pauses_inside sind Sprechpausen mitten in Abschnitten. Einzeln ansehen: Passiert nichts, dort teilen."})
+
+
 def cmd_montage(a):
     source, music = Path(a.video).resolve(), Path(a.musik).resolve()
     info = probe(source)
@@ -920,6 +968,7 @@ def main():
     s.add_argument("--bild", action="store_true", help="installiert Gesichts- und Schrifterkennung")
     s.add_argument("--ton", action="store_true", help="installiert die Geraeusch-Erkennung")
     s.add_argument("--youtube", action="store_true", help="installiert die Abfrage beliebter Stellen")
+    s.add_argument("--modelle", action="store_true", help="installiert das Zeichnen von 3D-Modellen")
     s = add("facecam", cmd_facecam, "Facecam im Bild finden")
     s.add_argument("--von", default="0")
     s.add_argument("--bis")
@@ -1004,11 +1053,43 @@ def main():
     s.add_argument("--bereich", help="nur dieser Teil, etwa die Facecam: x,y,breite,hoehe")
     s.add_argument("--ziel")
     s.add_argument("--hoehe", type=int, default=720, choices=range(120, 2161), metavar="120-2160")
+    s = add("modell", cmd_modell, "3D-Modell, 3D-Schrift oder Form als bewegte Ebene", False)
+    s.add_argument("was", help="Datei (.stl .3mf .obj .glb .blend .fbx), text:WORT, wuerfel, muenze oder karte")
+    s.add_argument("--dauer", type=float, default=3)
+    s.add_argument("--bewegung", choices=MOVES, default="drehen")
+    s.add_argument("--grad", type=float, default=360, help="so weit drehen, 360 laeuft rund in Schleife")
+    s.add_argument("--winkel", type=float, default=0, help="Ausgangslage in Grad")
+    s.add_argument("--takt", type=float, default=3, help="Sekunden je Schwung bei pendeln und schweben")
+    s.add_argument("--rein", choices=IN, default="nichts")
+    s.add_argument("--rein-dauer", type=float, default=0.5)
+    s.add_argument("--raus", choices=OUT, default="nichts")
+    s.add_argument("--punkte", help="eigene Bewegung als JSON-Datei")
+    s.add_argument("--farbe", help="#RRGGBB, ohne Angabe die Farben der Datei")
+    s.add_argument("--rand", help="Farbe der Seiten bei Schrift, Muenze und Karte")
+    s.add_argument("--bild", help="Bild auf wuerfel, muenze oder karte")
+    s.add_argument("--material", choices=("matt", "glanz", "metall"), default="glanz")
+    s.add_argument("--schrift", default="Arial Black")
+    s.add_argument("--tiefe", type=float, default=0.12, help="Dicke der Schrift")
+    s.add_argument("--kamera", type=float, default=14, help="Blick von oben in Grad")
+    s.add_argument("--schatten", action="store_true", help="weicher Schatten auf dem Boden")
+    s.add_argument("--leuchten", type=float, default=0)
+    s.add_argument("--oben", choices=("y", "z"), help="welche Richtung im Modell oben ist")
+    s.add_argument("--groesse", type=int, default=900, choices=range(64, 2161), metavar="64-2160", help="laengste Seite in Pixeln")
+    s.add_argument("--fps", type=float, default=30, choices=(24, 25, 30, 50, 60))
+    s.add_argument("--bild-nur", action="store_true", help="ein Bild (.png) statt Film")
+    s.add_argument("--ziel")
+    s.add_argument("--ersetzen", action="store_true")
     s = add("xml", cmd_xml, "Schnitt fuer Premiere oder DaVinci Resolve", False)
     s.add_argument("plan")
     s.add_argument("--ersetzen", action="store_true")
     s = add("takt", cmd_takt, "Schlaege in Musik finden", False)
     s.add_argument("datei")
+    s = add("timing", cmd_timing, "Schnitte im Plan fein einstellen", False)
+    s.add_argument("plan")
+    s.add_argument("--tempo", choices=sorted(SPEED), default="normal")
+    s.add_argument("--pointe", help="Abschnitte mit einer Pointe, z. B. 4,9: davor bleibt etwas Luft")
+    s.add_argument("--ohne-takt", action="store_true", help="nicht auf die Musik schneiden")
+    s.add_argument("--ersetzen", action="store_true", help="den Plan selbst aendern, vorher wird er gesichert")
     s = add("montage", cmd_montage, "Momente im Takt der Musik schneiden")
     s.add_argument("musik")
     s.add_argument("--zeiten", help="Hoehepunkte, z. B. 12.5,48,1:32")

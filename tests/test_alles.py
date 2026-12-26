@@ -7,9 +7,11 @@ import array
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -148,6 +150,12 @@ def main(box):
         check("Verfolgen", lambda: followed(box))
     check("XML", lambda: Path(cli("xml", box / "tempo.json")["xml"]).is_file())
     check("Takt", lambda: beat(box))
+    check("Timing, Effekte auf Worte", lambda: fine_timing(box))
+    if subprocess.run([str(HOME / "venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")), "-c", "import numpy"],
+                      stderr=subprocess.DEVNULL).returncode == 0 if (HOME / "venv").is_dir() else False:
+        check("3D-Modelle", lambda: models(box))
+    else:
+        print("---   3D-Modelle (nicht installiert)")
     check("Montage", lambda: cli("montage", video, box / "takt.wav", "--zeiten", "3,6,9,12", "--laenge", 8,
                                 "--plan", box / "montage.json")["segments"] == 4 and bool(cli("schneiden", box / "montage.json", "--vorschau")))
     check("Thumbnail", lambda: (box / "bild.json").write_text(json.dumps({"segments": [
@@ -326,6 +334,89 @@ def beat(box):
     found = cli("takt", box / "takt.wav")
     off = max(abs(b * 2 - round(b * 2)) / 2 for b in found["beats"])
     return True if abs(found["bpm"] - 120) < 0.5 and off < 0.04 else f"{found['bpm']} bpm, {off * 1000:.0f} ms daneben"
+
+
+def fine_timing(box):
+    """Woerter mit bekannten Zeiten, absichtlich ungenau erkannt: Kein Schnitt darf ein Wort anschneiden."""
+    true = [(1, 1.4, "Ich"), (1.5, 2, "komme."), (3.2, 3.6, "Was?"), (5, 5.5, "Ein"), (5.6, 6.2, "Creeper!"), (8, 8.6, "Nein."),
+            (12, 12.5, "Tschüss.")]
+    on = "+".join(f"between(t,{a},{b})" for a, b, _ in true)
+    ff("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=14", "-f", "lavfi", "-i", f"aevalsrc='0.4*sin(2*PI*300*t)*({on})+0.002*random(0)':d=14",
+       "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", box / "rede.mp4")
+    ff("-f", "lavfi", "-i", "aevalsrc='0.8*sin(2*PI*90*t)*exp(-18*mod(t,0.5))':d=12", box / "beat.wav")
+    work = box / "schnitt" / "rede.mp4"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "text.json").write_text(json.dumps({"language": "de", "words": [
+        {"w": w, "s": round(a + d, 3), "e": round(b - d, 3)} for (a, b, w), d in zip(true, (.1, -.1, .08, .12, -.08, .1, .05))]}), encoding="utf-8")
+    plan = {"format": "long", "resolution": [320, 180], "output": "t.mp4", "music": {"file": "beat.wav"}, "segments": [
+        {"source": "rede.mp4", "start": a, "end": b} for a, b in ((.9, 2.2), (3.1, 3.9), (4.8, 6.7), (7.8, 8.8), (11.8, 12.9))],
+        "texts": [{"text": "BUMM", "segment": 3, "on": "creeper", "duration": .4}]}
+    plan["segments"][2]["moments"] = [{"type": "punch", "on": "Creeper", "sound": False}]
+    path = box / "rede.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    got = cli("timing", path, "--pointe", "4")
+    new = json.loads((box / "rede-timing.json").read_text(encoding="utf-8"))["segments"]
+    for s in new:
+        for a, b, w in true:
+            if s["start"] < b and s["end"] > a and (s["start"] > a - .01 or s["end"] < b + .01):
+                return f"{w} angeschnitten: {s['start']} bis {s['end']}"
+    plain = cli("timing", path, "--pointe", "4", "--ohne-takt", "--ersetzen")
+    gap = [s["end"] for s in json.loads(path.read_text(encoding="utf-8"))["segments"]]
+    if not gap[0] - 2 < gap[1] - 3.6 or not gap[2] - 6.2 > .4:
+        return f"Pausen passen nicht: {gap}"
+    done = bauen.read_plan(path)
+    text = done["texts"][0]["at"] - done["segments"][2]["at"] + done["segments"][2]["start"]
+    if abs(text - 5.72) > .05 and abs(text - 5.52) > .05:
+        return f"Text kommt bei {text:.2f}"
+    cli("schneiden", path)
+    return True if got["cuts_on_beat"][0] in "234" and plain["changed"] == 5 else f"{got['cuts_on_beat']}, {plain['changed']} geaendert"
+
+
+def models(box):
+    """3D: Schrift, Muenze, Wuerfel und die Dateiarten; der Hintergrund muss durchsichtig sein."""
+    v = [(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tri = [(q[0], q[k], q[k + 1]) for q in f for k in (1, 2)]
+    (box / "w.mtl").write_text("newmtl rot\nKd 1 0 0\n")
+    (box / "w.obj").write_text("mtllib w.mtl\nusemtl rot\n" + "".join("v %d %d %d\n" % p for p in v) + "".join(
+        "f " + " ".join(str(i + 1) for i in q) + "\n" for q in f))
+    (box / "w.stl").write_bytes(bytes(80) + struct.pack("<I", 12) + b"".join(
+        struct.pack("<12fH", 0, 0, 0, *v[a], *v[b], *v[c], 0) for a, b, c in tri))
+    with zipfile.ZipFile(box / "w.3mf", "w") as z:
+        z.writestr("3D/3dmodel.model", '<model xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>'
+                   '<basematerials id="1"><base name="a" displaycolor="#FF0000"/></basematerials><object id="2" pid="1" pindex="0"><mesh><vertices>'
+                   + "".join('<vertex x="%d" y="%d" z="%d"/>' % p for p in v) + "</vertices><triangles>"
+                   + "".join('<triangle v1="%d" v2="%d" v3="%d"/>' % t for t in tri) + '</triangles></mesh></object></resources><build><item objectid="2"/></build></model>')
+    pos, idx = b"".join(struct.pack("<3f", *p) for p in v), b"".join(struct.pack("<3H", *t) for t in tri)
+    doc = json.dumps({"asset": {"version": "2.0"}, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "scale": [2, 2, 2]}],
+                      "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+                      "materials": [{"pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1]}}],
+                      "accessors": [{"bufferView": 0, "componentType": 5126, "count": 8, "type": "VEC3"},
+                                    {"bufferView": 1, "componentType": 5123, "count": 36, "type": "SCALAR"}],
+                      "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 96}, {"buffer": 0, "byteOffset": 96, "byteLength": 72}],
+                      "buffers": [{"byteLength": 168}]}).encode()
+    doc += b" " * (-len(doc) % 4)
+    (box / "w.glb").write_bytes(b"glTF" + struct.pack("<II", 2, 28 + len(doc) + 168) + struct.pack("<I", len(doc)) + b"JSON" + doc
+                                + struct.pack("<I", 168) + b"BIN\0" + pos + idx)
+    for end in ("obj", "stl", "3mf", "glb"):
+        paint = ["--farbe", "#FF0000"] if end == "stl" else []
+        got = cli("modell", box / f"w.{end}", "--bild-nur", "--winkel", 30, "--groesse", 96, "--ziel", box / f"w-{end}.png", *paint)
+        w, h = got["size"]
+        px = ff("-i", box / f"w-{end}.png", "-f", "rawvideo", "-pix_fmt", "rgba", "-")
+        mid = px[(h // 2 * w + w // 2) * 4:][:4]
+        if px[3] or mid[3] < 250 or mid[0] < 90 or mid[1] > 90:
+            return f"{end}: Ecke {px[3]}, Mitte {list(mid)}"
+    (box / "kaputt.glb").write_bytes(b"glTF" + bytes(40))
+    if not cli("modell", box / "kaputt.glb", "--bild-nur", "--ziel", box / "k.png", fail=True):
+        return "kaputte Datei nicht gemeldet"
+    cli("modell", "text:SIEG!", "--dauer", .6, "--rein", "fallen", "--raus", "pop", "--schatten", "--groesse", 160, "--ziel", box / "s.mov")
+    cli("modell", "muenze", "--bild", box / "foto.png", "--dauer", .4, "--material", "metall", "--groesse", 120, "--ziel", box / "m.mov")
+    (box / "drei.json").write_text(json.dumps({"format": "long", "resolution": [320, 180], "output": "drei.mp4", "segments": [
+        {"background": "#0000FF", "duration": 1}], "overlays": [{"file": "s.mov", "at": .1, "width": .5}, {"file": "w-obj.png", "at": 0, "duration": 1, "width": .2, "x": .85}]}))
+    cli("schneiden", box / "drei.json")
+    px = ff("-ss", "0.5", "-i", box / "drei.mp4", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+    red, blue = px[(90 * 320 + 272) * 3:][:3], px[:3]
+    return True if red[0] > 90 and red[2] < 90 and blue[2] > 200 and blue[0] < 40 else f"rot {list(red)}, blau {list(blue)}"
 
 
 def tracks(box, video, render, clip):

@@ -11,7 +11,7 @@ import urllib.request
 from fractions import Fraction
 from pathlib import Path
 
-HOME = Path(os.environ.get("VIDEOSCHNITT_HOME", Path.home() / ".videoschnitt"))
+HOME = Path(os.environ.get("CUTPILOT_HOME", Path.home() / ".cutpilot"))
 RATE = 48000
 
 
@@ -126,7 +126,7 @@ def workdir(source):
     return source.parent / "schnitt" / source.name
 
 
-OWN = "geschnitten mit videoschnitt"
+OWN = "geschnitten mit Cut Pilot"
 
 
 def probe(source):

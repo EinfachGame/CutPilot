@@ -18,6 +18,7 @@ from basis import (HOME, OWN, RATE, Fehler, clock, ffmpeg, ffmpeg_version, graph
 from effekte import f, number, only
 from klang import effect_file
 from looks import expand
+from timing import set_on_words
 from tonspuren import mixdown, mixed_tracks, roles
 from spuren import as_keys, clamp, spur, thin, through_camera, to_picture
 
@@ -52,7 +53,7 @@ def read_plan(path, preview=False):
     if not isinstance(raw, dict) or not isinstance(raw.get("segments"), list) or not raw["segments"]:
         raise Fehler("Der Plan hat keine Abschnitte (segments).")
     only(raw, PLAN_KEYS, "Plan")
-    plan = Plan(expand(raw))
+    plan = Plan(expand(set_on_words(raw, base)))
     if plan.get("format") not in FORMATS:
         raise Fehler(f"format ist {', '.join(FORMATS)}.")
     if not plan.get("output") or Path(plan["output"]).suffix.lower() != ".mp4":

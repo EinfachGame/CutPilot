@@ -1,4 +1,15 @@
-# Videoschnitt
+![Cut Pilot](bilder/cut-pilot.png)
+
+# Cut Pilot
+
+**Your AI video editor for Claude Code.** Turns raw recordings into long-form videos and Shorts, with smart cuts, zooms, effects, captions, 3D models and ElevenLabs voice support. The guide below and the plugin itself speak German.
+
+```
+/plugin marketplace add EinfachGame/CutPilot
+/plugin install cut-pilot@einfachgame
+```
+
+---
 
 Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus werden soll. Claude sieht sich das Material an, schneidet es mit FFmpeg auf deinem Rechner und kontrolliert das Ergebnis.
 
@@ -12,6 +23,8 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Minikarte, Leben oder Platzierung im Hochformat als kleine Ausschnitte mitlaufen lassen
 - Personen ohne Greenscreen freistellen, auch mit Text dahinter
 - Seite zum Ansehen und Anmerken des Schnitts
+- Timing-Feinschliff: Pausen nach Satzart, Lacher ausspielen, Luft vor der Pointe, Schnitte auf die Musik, Text und Zoom genau auf ein Wort
+- 3D: eigene Modelle (STL, 3MF, OBJ, GLB, mit Blender auch BLEND und FBX), 3D-Schrift, Münzen und Würfel animiert im Bild
 - Montagen im Takt der Musik und Thumbnails
 - Zahlen im Spiel mitlesen, etwa Platz, Leben oder Kills, und jede Wende finden
 - Facecam finden, Siege, Kills und Tode an der Einblendung erkennen, beliebte YouTube-Stellen abfragen
@@ -26,7 +39,7 @@ Ein Plugin für Claude Code. Du nennst eine Videodatei und sagst, was daraus wer
 - Stimmen, Geräusche und Musik mit ElevenLabs (eigenes Konto, verbraucht Credits)
 - Schnitte als XML für Premiere und DaVinci Resolve
 
-Nicht möglich: Spielfiguren freistellen, 3D-Animation, Retusche.
+Nicht möglich: Spielfiguren freistellen, 3D-Modelle in eine bewegte Kamera einrechnen, Retusche.
 
 ## Installieren
 
@@ -42,16 +55,18 @@ Auf dem Mac mit Homebrew: `brew install python ffmpeg`. Danach das Fenster schli
 **2. Plugin.** In Claude Code nacheinander eingeben:
 
 ```
-/plugin marketplace add EinfachGame/videoschnitt
-/plugin install videoschnitt@einfachgame
+/plugin marketplace add EinfachGame/CutPilot
+/plugin install cut-pilot@einfachgame
 ```
 
-Liegt das Plugin als Datei `videoschnitt.plugin` vor, geht es auch ohne GitHub: Datei in `videoschnitt.zip` umbenennen, in einen Ordner entpacken und statt der ersten Zeile diesen Ordner angeben, z. B. `/plugin marketplace add C:\Plugins\videoschnitt`.
+Statt des Namens geht auch der ganze Link: `/plugin marketplace add https://github.com/EinfachGame/CutPilot`.
+
+Liegt das Plugin als Datei `cut-pilot.plugin` vor, geht es auch ohne GitHub: Datei in `cut-pilot.zip` umbenennen, in einen Ordner entpacken und statt der ersten Zeile diesen Ordner angeben, z. B. `/plugin marketplace add C:\Plugins\cut-pilot`.
 
 **3. Einrichten.** Claude Code neu starten, dann:
 
 ```
-/videoschnitt:einrichten
+/cut-pilot:einrichten
 ```
 
 Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Für ElevenLabs `/mcp` öffnen und beim Eintrag `elevenlabs` anmelden.
@@ -59,14 +74,15 @@ Das prüft Python und FFmpeg und richtet auf Wunsch die Spracherkennung ein. Fü
 ## Benutzen
 
 ```
-/videoschnitt:shorts C:\Videos\aufnahme.mp4 3
-/videoschnitt:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
-/videoschnitt:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
-/videoschnitt:elevenlabs Soundeffekt bei jedem Zoom
-/videoschnitt:montage C:\Videos\aufnahme.mp4 C:\Musik\lied.mp3
-/videoschnitt:thumbnail C:\Videos\aufnahme.mp4
-/videoschnitt:automatik D:\Aufnahmen shorts 3
-/videoschnitt:stil Zooms nur auf Reaktionen
+/cut-pilot:shorts C:\Videos\aufnahme.mp4 3
+/cut-pilot:langvideo C:\Videos\aufnahme.mp4 etwa 10 Minuten
+/cut-pilot:schneiden Zoom bei 1:23 auf die Facecam und Text "WAS?!" dazu
+/cut-pilot:elevenlabs Soundeffekt bei jedem Zoom
+/cut-pilot:montage C:\Videos\aufnahme.mp4 C:\Musik\lied.mp3
+/cut-pilot:modelle-3d "SIEG!" bei 1:23 von oben ins Bild fallen lassen
+/cut-pilot:thumbnail C:\Videos\aufnahme.mp4
+/cut-pilot:automatik D:\Aufnahmen shorts 3
+/cut-pilot:stil Zooms nur auf Reaktionen
 ```
 
 Die Befehle laufen mit Claude Opus 5.6. Das steht als `model` oben in jeder `SKILL.md` und lässt sich dort ändern.

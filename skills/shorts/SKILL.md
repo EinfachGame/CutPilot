@@ -30,6 +30,7 @@ Vor dem Plan die Geschichte in einem Satz aufschreiben: Wer will was, was kommt 
 - **Vorgriff, der gut funktioniert:** 0,4 s vom Höhepunkt zeigen, Standbild mit kurzem Text, dann von vorn erzählen.
 - **Länge:** so kurz wie möglich, meist 15 bis 45 Sekunden, höchstens 180.
 - **Tempo:** Leerlauf raus. Alle paar Sekunden soll sich etwas ändern: Schnitt, Ausschnitt oder Zoom.
+- **Timing:** `timing PLAN --tempo schnell --pointe N`: vor der Pointe kurz Luft, sonst fast keine Pausen. Text, Zoom und Sound mit `"on": "wort"` genau auf das Wort legen.
 - **Ende:** direkt nach der Pointe. Passt das letzte Bild zum ersten, läuft der Short rund in Schleife.
 
 ## Hochkant machen

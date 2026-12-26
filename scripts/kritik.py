@@ -1,5 +1,6 @@
 """Prueft einen Schnittplan mit den Augen eines Cutters, bevor gebaut wird."""
 from basis import clock, load, workdir
+from timing import rhythm, slack
 
 
 def face_place(plan, seg):
@@ -162,6 +163,12 @@ def critique(plan, words):
     flashes = sorted(e["from"] + s["at"] for s in segs for e in s["effects"] if e["type"] in ("flash", "glitch"))
     if any(b - a < 1 for a, b in zip(flashes, flashes[2:])):
         note("Blitze zu dicht", "Effekte", "Mehr als zwei pro Sekunde koennen bei Epilepsie gefaehrlich sein. Bitte aendern.")
+    beat = rhythm(plan)
+    if beat and beat["variety"] < 0.22 and not plan.get("music"):
+        note("gleichfoermig", "gesamt", f"Fast alle Abschnitte sind {beat['average_s']} s lang. Kurze und lange abwechseln wirkt lebendiger.")
+    long = [p for p in slack(plan) if p["seconds"] > (0.9 if short else 1.5)]
+    for p in long[:8]:
+        note("Sprechpause", p["in_video"], f"{p['seconds']} s Stille nach \"{p['after']}\" (im Original {p['from']} bis {p['to']}). Ansehen: Spannung lassen, Leerlauf herausschneiden.")
     zooms = sum(1 for s in segs for a, b in zip(s.get("camera") or [], (s.get("camera") or [])[1:]) if b["zoom"] > a["zoom"] + 0.3)
     if zooms > 10 * max(1, plan["duration"] / 60):
         note("viele Zooms", "gesamt", f"{zooms} Zooms in {clock(plan['duration'])}. Weniger wirkt staerker.")

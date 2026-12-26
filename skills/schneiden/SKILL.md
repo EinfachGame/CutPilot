@@ -37,6 +37,8 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 | `momente VIDEO --spiel minecraft` | Siege, Kills, Tode an der Einblendung erkennen |
 | `anzeige VIDEO --bereich x,y,b,h --name Platz` | liest eine Zahl im Spiel über das ganze Video (Platz, Leben, Kills, Münzen) und meldet jede Änderung |
 | `beliebt YOUTUBE-LINK` | Stellen, die Zuschauer oft wiederholen |
+| `timing PLAN` | Feinschliff: Luft nach Satzart, Lacher ausspielen, Schnitte auf die Musik. Schreibt `PLAN-timing.json` |
+| `modell DATEI` oder `modell "text:SIEG!"` | 3D-Modell, 3D-Schrift, Münze oder Würfel als Ebene, siehe Skill `modelle-3d` |
 | `takt MUSIK` | Tempo, Schläge und die Eins im Takt |
 | `montage VIDEO MUSIK --zeiten 12,48` | Höhepunkte genau auf die Schläge legen |
 | `thumbnail PLAN BILD.jpg` | Vorschaubild mit Text und Effekten |
@@ -68,6 +70,7 @@ Vor dem ersten Schnitt einer Sitzung `einrichten` aufrufen. Steht dort nicht `"r
 4. **Koordinaten messen.** Für jeden Kreis, Pfeil, `focus`, `hide`, `hud` und jede Spur zuerst `standbild --raster` ansehen und die Werte ablesen. Nach Augenmaß geschätzte Stellen sitzen fast immer daneben. Formen und Texte liegen im fertigen Bild: Bei Hochformat oder Zoom die Vorschau mit `--raster` messen, nicht das Original.
 5. **Plan schreiben.** JSON in den Arbeitsordner `schnitt/VIDEONAME/`. Jede Zeit muss aus Text, Analyse oder einem Bild stammen, nie geraten sein.
 6. **Kritik.** `kritik PLAN` ausführen. Schnitte im Wort und Blitze immer beheben, den Rest abwägen: Es sind Hinweise, keine Pflichten.
+   **Timing.** Steht die Reihenfolge, `timing PLAN --tempo normal` (`schnell` für Shorts, `ruhig` für Erzähltes) und mit dem neuen Plan weiterarbeiten. Es rückt jede Schnittkante an die wirkliche Stimme: nach einer Frage länger, nach einem Komma kaum, Lachen darf zu Ende gehen. Die Pointen selbst bestimmen und nennen: `--pointe 4,9` lässt vor diesen Abschnitten einen Moment Luft. Läuft Musik, landen Schnitte auf dem Schlag, wo Platz dafür ist. Stellen mit mehr als 1 s ohne Worte bleiben, denn das ist meist Spiel oder Spannung. `pauses_inside` nennt Pausen mitten in Abschnitten: ansehen, Leerlauf dort teilen, dann `timing` noch einmal.
 7. **Vorschau.** `schneiden PLAN --vorschau`, dann `bilder` von der Vorschau an allen Zooms, Texten und Effekten. Sitzt ein Zoom daneben oder verdeckt ein Text Wichtiges, Plan ändern.
 8. **Fertig bauen** mit `schneiden PLAN`, dann `pruefen PLAN` und das Übersichtsbild ansehen. Wird gesprochen, auch `hoertest PLAN`: Unter 95 % die genannten Stellen lauter oder die Musik leiser machen. Gemeldete Probleme beheben. Absichtliches Schwarz ist kein Fehler.
 9. **Übergeben.** `ansicht PLAN` ausführen und die Seite nennen: Dort kann die Person Stellen anklicken, Anmerkungen schreiben und hier einfügen. Dazu Dateipfad, Länge und in zwei, drei Sätzen, was geschnitten wurde. Offen sagen, was nicht geprüft werden konnte: Du erkennst Geräusche und Wörter, aber ob Musik und Timing sich gut anfühlen, muss die Person selbst hören.
@@ -94,4 +97,4 @@ Nur das ändern, was gesagt wurde, im selben Plan. Vor größeren Umbauten den P
 
 ## Grenzen offen sagen
 
-Nicht möglich sind: Spielfiguren freistellen (nur echte Menschen gehen), 3D-Animation, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.
+Nicht möglich sind: Spielfiguren freistellen (nur echte Menschen gehen), 3D-Modelle in eine bewegte Kamera einrechnen, Retusche von Bild zu Bild. Dafür `xml` anbieten und in DaVinci Resolve weitermachen.

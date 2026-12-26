@@ -275,7 +275,7 @@ def work_on(video, script, claude, order, lang):
         else:
             done.append(step[0])
     if not claude:
-        print("  Vorbereitet. In Claude Code weiter mit /videoschnitt:shorts oder /videoschnitt:langvideo.", flush=True)
+        print("  Vorbereitet. In Claude Code weiter mit /cut-pilot:shorts oder /cut-pilot:langvideo.", flush=True)
         return "vorbereitet: " + ", ".join(done)
     kind, _, rest = order.partition(" ")
     if kind not in ("shorts", "langvideo", "schneiden"):
@@ -284,7 +284,7 @@ def work_on(video, script, claude, order, lang):
     log = workdir(video) / "claude.txt"
     log.parent.mkdir(parents=True, exist_ok=True)
     with open(log, "wb") as out:
-        code = subprocess.run([claude, "-p", f'/videoschnitt:{kind} "{video}" {rest} '
+        code = subprocess.run([claude, "-p", f'/cut-pilot:{kind} "{video}" {rest} '
                                "(Laeuft ohne Aufsicht: nichts fragen, sinnvoll entscheiden, keine ElevenLabs-Credits verbrauchen.)"], cwd=video.parent,
                               stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT).returncode
     print(f"  {'Fertig' if not code else 'Hat nicht geklappt'}, Bericht: {log}", flush=True)

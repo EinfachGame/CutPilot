@@ -19,7 +19,7 @@ Der schnelle Weg. Zoom, Wackeln, Blitz, Text und Sound passen sich dem `look` an
 | `fail` | schwarz-weiß, langsam näher |
 | `win` | Blitz, Leuchten, leicht näher |
 
-Angaben: `t` ab Beginn des Abschnitts, `focus` oder `zoom`, `hold` in Sekunden, `text` mit Höhe `y` (0.22), `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.videoschnitt/looks/`, Aufbau wie in `looks/` im Plugin.
+Angaben: `t` ab Beginn des Abschnitts oder `"on": "wort"` (siehe unten), `focus` oder `zoom`, `hold` in Sekunden, `text` mit Höhe `y` (0.22), `sound` (`true`, `false`, `"sfx:boom"` oder eigene Datei). Momente dürfen sich nicht überschneiden. Nicht zusammen mit `camera`. Eigene Looks liegen als JSON in `~/.cutpilot/looks/`, Aufbau wie in `looks/` im Plugin.
 
 ## An ein Objekt hängen (Spuren)
 
@@ -82,6 +82,8 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 
 `overlays`, `texts` und `sounds` brauchen entweder `at` (Zeit im fertigen Video) oder `segment` (Nummer ab 1) mit `offset`. `segment` ist besser, weil es bei Änderungen mitwandert. Ende mit `duration` oder `end`.
 
+**Genau auf ein Wort:** `"segment": 3, "on": "Creeper"` statt `offset`, auch mehrere Wörter (`"on": "ein Creeper"`). `"shift": -0.1` verschiebt etwas. In `moments` ebenso statt `t`. Braucht vorher `text`; es zählt, was in `text.json` steht, nicht `replace`. Das ist besser als gerechnete Zeiten, weil es bei jeder Änderung stimmt.
+
 ## Ebenen (`overlays`): Bild-im-Bild, Fotos, Memes, Greenscreen
 
 ```json
@@ -99,6 +101,8 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 - **Ohne Greenscreen:** `freistellen VIDEO --von 5 --bis 12` macht aus echten Menschen eine `.mov` mit durchsichtigem Hintergrund, mit `--bereich` nur aus der Facecam. Als Ebene einsetzen. Dauert auf dem Prozessor etwa fünfmal so lang wie der Ausschnitt.
 - `above_text: true` legt die Ebene vor die Schrift. **Text hinter einer Person:** Abschnitt normal, Text darüber, freigestellte Person mit `fill` und `above_text` zur gleichen Zeit.
 - `volume_db` nimmt den Ton des Videos mit, ohne die Angabe bleibt es stumm.
+
+- **3D:** `modell` macht aus Modellen und Schrift solche Ebenen, siehe Skill `modelle-3d`.
 
 ## Texte und Formen (`texts`)
 
@@ -142,7 +146,7 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 
 ## Spielmomente erkennen
 
-- `momente VIDEO --spiel NAME`: Wortlisten für `allgemein`, `minecraft`, `fortnite`, `f1`, `fussball`. Eigene Wörter mit `--worte "Epischer Sieg,Runde gewonnen"`, dauerhaft in `~/.videoschnitt/spiele.json`.
+- `momente VIDEO --spiel NAME`: Wortlisten für `allgemein`, `minecraft`, `fortnite`, `f1`, `fussball`. Eigene Wörter mit `--worte "Epischer Sieg,Runde gewonnen"`, dauerhaft in `~/.cutpilot/spiele.json`.
 - `--bereich 0.2,0.1,0.6,0.4` sucht nur dort, wo die Meldung erscheint. Das ist schneller und genauer.
 - Für Symbole ohne Schrift: Ausschnitt mit `standbild VIDEO --at 1:02 --bereich x,y,b,h --ziel kill.png` speichern, dann `momente VIDEO --vorlage kill.png`.
 - Lange Aufnahmen werden gröber abgesucht. `--schritt 1` sucht jede Sekunde und dauert länger.
@@ -156,5 +160,5 @@ Harter Schnitt ist der Normalfall. Übergänge für Orts- oder Zeitwechsel, meis
 - **Wiederholung in Zeitlupe:** gleicher Zeitraum noch einmal mit `speed` 0.4 und `cinema_bars`, davor `flash`.
 - **Zeitraffer:** `speed` 6, Originalton -25 dB, Musik darunter.
 - **Tempo anziehen:** eine Szene in 3 bis 5 Abschnitte teilen, `speed` 1, 1.6, 2.5, 4.
-- **Schnitt auf den Beat:** für mehrere Höhepunkte `montage`. Von Hand: Abschnitte so lang machen, dass Schnitte auf `beats` fallen, große Wechsel auf `bars`.
+- **Schnitt auf den Beat:** für mehrere Höhepunkte `montage`. Mit `music` im Plan macht das `timing`, soweit die Abschnitte Luft haben.
 - **Erklärung:** `spotlight` auf die Stelle, Pfeil mit `slide_right`, kurzer Text im Kasten.

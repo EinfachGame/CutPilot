@@ -10,7 +10,7 @@ allowed-tools: Read Write Edit Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/schni
 
 Auftrag: $ARGUMENTS
 
-Der Stil steht in `~/.videoschnitt/stil.md` (genauer Pfad: `style_file` beim Befehl `einrichten`). Er gilt für alle künftigen Schnitte.
+Der Stil steht in `~/.cutpilot/stil.md` (genauer Pfad: `style_file` beim Befehl `einrichten`). Er gilt für alle künftigen Schnitte.
 
 - **Wunsch gesagt:** als kurze, klare Regel eintragen, z. B. "Zooms nur auf Reaktionen, höchstens 4 pro Minute". Widerspricht sie einer alten Regel, die alte ersetzen. Gilt der Wunsch nur für das aktuelle Video, nicht eintragen.
 - **Beispielvideo:** mit `analyse`, `szenen` und `bilder` messen: Schnitte pro Minute, Länge der Einstellungen, Zooms, Textstil, Farben, Musik. Ergebnis zeigen, nach einem Ja eintragen. Den Stil fremder Kanäle nur als grobe Richtung nehmen, keine Logos oder Vorlagen kopieren.
