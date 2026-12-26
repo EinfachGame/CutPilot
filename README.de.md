@@ -6,7 +6,7 @@
 
 **Zieh dein Video rein und sag, was du willst.** Cut Pilot ist ein Videoschnitt-Programm mit Claude darin. Es macht aus langen Aufnahmen fertige YouTube-Videos und Shorts, und es animiert ganz neue Videos auch ohne Aufnahme. Alles läuft auf deinem Rechner.
 
-*Das bewegte Bild oben ist mit Cut Pilot gemacht, ohne Kamera: [mit Ton ansehen](bilder/cut-pilot-trailer.mp4) oder [die Szenen anschauen](beispiele/trailer).*
+*Das bewegte Bild oben ist mit Cut Pilot gemacht, ohne Kamera: [mit Ton ansehen](https://github.com/EinfachGame/CutPilot/blob/medien/cut-pilot-trailer.mp4) oder [die Szenen anschauen](beispiele/trailer).*
 
 ```
 /plugin marketplace add EinfachGame/CutPilot

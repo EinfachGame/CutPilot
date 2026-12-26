@@ -595,8 +595,8 @@ def keys(box):
     import schluessel
     schluessel.FILE = box / "geheim" / "schluessel.json"
     schluessel.FILE.parent.mkdir()
-    schluessel.set_key("claude", "sk-ant-probe-1234567890")
-    if schluessel.get_key("claude") != "sk-ant-probe-1234567890" or os.name != "nt" and schluessel.FILE.stat().st_mode & 0o77:
+    schluessel.set_key("claude", "probe-schluessel-1234567890")
+    if schluessel.get_key("claude") != "probe-schluessel-1234567890" or os.name != "nt" and schluessel.FILE.stat().st_mode & 0o77:
         return "Ablage"
     schluessel.set_key("claude", "")
     if schluessel.has_key("claude"):

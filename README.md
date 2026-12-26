@@ -6,7 +6,7 @@
 
 **Drop in a video, say what you want, get a finished cut.** Cut Pilot is a video editor with Claude inside. It turns long recordings into YouTube videos and Shorts, and it can animate completely new videos without any footage. It runs on your own computer, as an app with a timeline and as a plugin for Claude Code.
 
-*The animation above was made with Cut Pilot and no camera: [watch it with sound](bilder/cut-pilot-trailer.mp4) or [look at its scenes](beispiele/trailer).*
+*The animation above was made with Cut Pilot and no camera: [watch it with sound](https://github.com/EinfachGame/CutPilot/blob/medien/cut-pilot-trailer.mp4) or [look at its scenes](beispiele/trailer).*
 
 ```
 /plugin marketplace add EinfachGame/CutPilot
